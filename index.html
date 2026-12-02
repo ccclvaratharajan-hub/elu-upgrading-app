@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#123f78">
   <link rel="manifest" href="manifest.webmanifest?v=8.44.56">
   <link rel="icon" type="image/png" sizes="192x192" href="icons/elu-192.png">
-  <title>ELU Upgrading — Command Centre · V210</title>
+  <title>ELU Upgrading — Command Centre · V211</title>
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@6.13.0/dist/maplibre-gl.css">
   <link rel="stylesheet" href="styles.css?v=8.44.208">
   <link rel="stylesheet" href="planner-3d.css?v=8.44.201">
@@ -189,6 +189,7 @@
         <button class="nav-item" data-view="dailyplanner"><svg viewBox="0 0 76 76"><use href="#desktop-planner"/></svg><span>Daily Planner</span></button>
         <button class="nav-item" data-view="units"><svg viewBox="0 0 76 76"><use href="#desktop-register"/></svg><span>Unit Register</span></button>
         <button class="nav-item" data-view="forme"><svg viewBox="0 0 76 76"><use href="#desktop-form"/></svg><span>Form E</span></button>
+        <button class="nav-item" data-view="unittestreport"><svg viewBox="0 0 76 76"><use href="#desktop-certificate"/></svg><span>Unit Test Report</span></button>
         <button class="nav-item" data-view="completioncertificate"><svg viewBox="0 0 76 76"><use href="#desktop-certificate"/></svg><span>Completion Certificate</span></button>
         <button class="nav-item" data-view="singleline"><svg viewBox="0 0 76 76"><use href="#desktop-diagram"/></svg><span>Unit Single Line Diagram</span></button>
         <button class="nav-item" data-view="nrevidence"><svg viewBox="0 0 76 76"><use href="#desktop-nr-evidence"/></svg><span>NR Visit Evidence</span></button>
@@ -924,6 +925,7 @@
           <p class="evidence-download-note" id="evidenceDownloadMessage" aria-live="polite"></p>
         </article>
       </section>
+      <section class="view" id="unittestreport"><div class="report-hero"><div><h2>Unit Test Report</h2><p>Block-wise unit test sheet</p></div></div><div id="unitTestReportHost"></div></section>
       <section class="view" id="forme"><div class="report-hero"><div><h2>Form E</h2><p>Certification of Fitness of Residential Unit</p></div></div><div id="formEHost"><p>Loading certificate controls…</p></div></section>
       <section class="view" id="singleline"><div class="report-hero"><div><h2>Unit Single Line Diagram</h2><p>Block-wise diagrams with and without sub-main upgrading.</p></div></div><div id="singleLineHost"></div></section>
       <section class="view" id="completioncertificate"><div class="report-hero"><div><h2>Completion Certificate</h2><p>Completion Certificate for Modification of Electrical Installation</p></div></div><div id="completionCertificateHost"><p>Choose zone and block to prepare certificates.</p></div></section>
@@ -1035,7 +1037,7 @@
   <script src="jszip.min.js"></script>
   <script src="pdf-lib.min.js"></script>
   <script src="pptxgen.min.js"></script>
-  <script src="app.js?v=8.44.210"></script>
+  <script src="app.js?v=8.44.211"></script>
   <script src="photo-report-import.js?v=200"></script>
   <script src="desktop-nav.js?v=8.44.168"></script>
   <script src="nr-evidence.js?v=8.44.143"></script>
@@ -1052,5 +1054,6 @@
 <script src="certificate-forms.js?v=8.44.143"></script>
 <script src="single-line-diagram.js?v=8.44.144"></script>
   <script src="photo-report-pdf.js?v=206"></script>
+  <script src="unit-test-report.js?v=211"></script>
 </body>
 </html>
