@@ -7,7 +7,7 @@
     <label>Block <select id="certBlock"></select></label>
     <label><span id="certDateLabel">Date of Test (optional)</span> <input id="certDate" type="date"></label>
     <label>Application No. (optional) <input id="certApp"></label>
-    <p id="certCount"></p>
+    <p id="certCount"></p><p id="certRoomNote"></p>
     <button id="certCompletion" type="button" class="primary-btn" hidden>Download PDF</button>
     <button id="certFitness" type="button" class="primary-btn">Download PDF</button>
     <p id="certMsg" role="status" aria-live="polite"></p>
@@ -33,8 +33,9 @@
   async function restore() {
     clearResult();
     $('certDate').value = ''; $('certApp').value = '';
-    if (!b.value) { $('certCount').textContent = 'Select a block to download its PDF.'; return; }
+    if (!b.value) { $('certRoomNote').textContent = ''; $('certCount').textContent = 'Select a block to download its PDF.'; return; }
     $('certCount').textContent = units().length + ' Opt-In units';
+    $('certRoomNote').textContent = activeKind === 'form-e' ? (window.ELUFlatTypes?.note(b.value) || '') : '';
     const m = (await photoDbAll('meta')).find(x => x.key === 'certificates-' + activeKind + '-' + b.value) || {};
     $('certDate').value = m.date || ''; $('certApp').value = m.application || '';
   }
@@ -130,7 +131,8 @@
           text(p, String(block), 171, 182.78, 8.04, 'F1'); text(p, street.toUpperCase(), 358, 182.78, 8.04, 'F1');
           text(p, '510' + block, 358.63, 204.86, 8.04, 'F1'); text(p, date(), 182, 204.86, 8.04, 'F1', true);
           text(p, $('certApp').value, 460, 84.72, 8.04, 'F1', true);
-          text(p, `Residential Units / (${rows.length} Opt-In units)`, 270, 230.06, 8.04, 'F1');
+          const roomType = window.ELUFlatTypes?.blockType(block) || 'Residential Units';
+          text(p, `${roomType} / (${rows.length} Opt-In units)`, 270, 230.06, 8.04, 'F1');
           lines.slice(n * 12, n * 12 + 12).forEach((line, i) => text(p, line, 226.01, 520.27 + i * 8.88, 7.2, 'F1'));
         }
       }

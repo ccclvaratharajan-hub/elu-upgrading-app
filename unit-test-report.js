@@ -38,7 +38,7 @@
       cell('Contract Title',left,y,96,23,true);
       cell('ELECTRICAL LOAD UPGRADING (ELU) TO BLOCKS 531-562 &\n564 - 569 PASIR RIS DRIVE 1 / STREET 51',left+96,y,250,23);
       cell('Block',left+346,y,90,23,true);cell(settings.block,left+436,y,width-436,23,false,'center');y+=23;
-      const meta=[['Metering Cable Size',96,true],[settings.cable||'10 mm²',86,false],['Testing Date',79,true],[settings.testDate||'',85,false],['Room Type',90,true],[settings.room||'',width-436,false]];
+      const meta=[['Metering Cable Size',96,true],[settings.cable||'10 mm²',86,false],['Testing Date',79,true],[settings.testDate||'',85,false],['Room Type',90,true],[window.ELUFlatTypes?.blockType(settings.block)||settings.room||'',width-436,false]];
       let x=left;for(const [v,w,label] of meta){cell(v,x,y,w,13,label,label?'left':'center');x+=w;}y+=13;
       cell('Meterboard MCB/Isolator Rating & Type (Before & After PUB Meter)',left,y,260,13,true);
       cell(settings.mcb||'40A DP MCB M6 Type C / 40A DP MCB M6 Type B',left+260,y,width-260,13);y+=13;
@@ -73,7 +73,7 @@
   window.ELUUnitTestReport={rows,buildPdf,today};
   host.innerHTML=`<article class="panel"><div class="unit-test-controls" style="display:flex;flex-wrap:wrap;gap:14px;align-items:end">
     <label>Zone <select id="unitTestZone"></select></label><label>Block <select id="unitTestBlock"></select></label>
-    <label>Testing date <input id="unitTestDate" type="date"></label><label>Room type <input id="unitTestRoom" placeholder="Enter room type"></label>
+    <label>Testing date <input id="unitTestDate" type="date"></label><label>Room type <input id="unitTestRoom" readonly placeholder="Select block"></label>
     <label>Metering cable size <input id="unitTestCable" value="10 mm²"></label>
     <button class="primary-btn" id="unitTestPreview" type="button">Preview PDF</button><button class="primary-btn" id="unitTestPrint" type="button">Print / Save PDF</button>
   </div><details style="margin-top:12px"><summary>Report details</summary><label>MCB / Isolator rating & type <input id="unitTestMCB" style="width:100%" value="40A DP MCB M6 Type C / 40A DP MCB M6 Type B"></label><label>Main consumer unit make & type <input id="unitTestConsumer" value="N.A."></label></details>
@@ -84,6 +84,9 @@
   z.innerHTML=Object.keys(ZONE_BLOCKS).map(n=>`<option value="${n}">Zone ${n}</option>`).join('');
   function clear(){ $('unitTestResult').hidden=true;$('unitTestFrame').removeAttribute('src');if(resultUrl)URL.revokeObjectURL(resultUrl);resultUrl=''; }
   function refresh(){
+    $('unitTestRoom').value = window.ELUFlatTypes?.blockType(b.value) || '';
+    $('unitTestRoom').placeholder = b.value ? 'Unit-wise details pending' : 'Select block';
+    $('unitTestRoom').title = window.ELUFlatTypes?.note(b.value) || '';
     clear();const records=rows(b.value), wrap=$('unitTestRows');wrap.replaceChildren();
     $('unitTestMessage').textContent=b.value?`${records.length} units · ${records.filter(r=>r.optout).length} opt-out (N.A.) · Phase blank · Footer date follows the print day.`:'Choose a block.';
     if(!b.value)return;

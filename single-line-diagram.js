@@ -5,14 +5,13 @@
     <label>Zone <select id="sldZone"></select></label>
     <label>Block <select id="sldBlock"></select></label>
     <button type="button" id="sldDownload" class="primary-btn">Download PDF</button>
-    <p>Unit Type is left blank until the room-type details are provided.</p>
+    <p id="sldRoomNote"></p>
     <p id="sldMessage" role="status" aria-live="polite"></p>
     <div id="sldLists"></div>
     <div id="sldResult" hidden><p><a id="sldSave" class="primary-btn">Download PDF again</a> <a id="sldOpen" target="_blank" rel="noopener">Open PDF</a></p>
     <iframe id="sldPreview" title="Unit Single Line Diagram PDF preview" style="width:100%;height:75vh;min-height:400px;border:1px solid #b7c2d0;background:white"></iframe></div>
   </article>`);
   const $ = id => document.getElementById(id), zone = $('sldZone'), block = $('sldBlock');
-  const labels = {A: 'Opt-In', D: 'Opt-Out', NR: 'No Response', C: 'Confirmation', P: 'Pending Confirmation'};
   let busy = false, resultUrl = '', templatePromise;
   zone.innerHTML = Object.keys(ZONE_BLOCKS).map(n => `<option value="${n}">Zone ${n}</option>`).join('');
   function message(t) { $('sldMessage').textContent = t; }
@@ -28,32 +27,31 @@
       .sort((a, b) => Number(a.floor) - Number(b.floor) || Number(a.unit) - Number(b.unit));
     return {withUpgrade: all.filter(u => u.status === 'A'), withoutUpgrade: all.filter(u => u.status !== 'A')};
   }
-  function groupRows(units, includeStatus) {
+  function groupRows(units) {
     const groups = [];
     for (const u of units) {
-      const floor = Number(u.floor), status = includeStatus ? u.status : 'A';
-      let g = groups.find(g => g.floor === floor && g.status === status);
-      if (!g) { g = {floor, status, units: []}; groups.push(g); }
+      const floor = Number(u.floor), type = window.ELUFlatTypes?.unitType(u) || '';
+      let g = groups.find(g => g.floor === floor && g.type === type);
+      if (!g) { g = {floor, type, units: []}; groups.push(g); }
       g.units.push(Number(u.unit));
     }
     const rows = [];
-    // Six units per line leaves room for the unclassified Unit Type column.
     for (const g of groups) for (let i = 0; i < g.units.length; i += 6) {
-      rows.push({text: `#${String(g.floor).padStart(2, '0')} - ${g.units.slice(i, i + 6).join(', ')}`, status: labels[g.status] || 'Not recorded'});
+      rows.push({text: `#${String(g.floor).padStart(2, '0')} - ${g.units.slice(i, i + 6).join(', ')}`, type: g.type});
     }
     return rows;
   }
-  function table(title, units, includeStatus) {
-    const rows = groupRows(units, includeStatus);
-    return `<section><h3>${title} — ${units.length} units</h3><div style="overflow:auto"><table style="width:100%;border-collapse:collapse" class="data-table"><thead><tr><th>Floor / Unit Nos.</th><th>Unit Type</th>${includeStatus ? '<th>Register Status</th>' : ''}</tr></thead><tbody>${rows.length ? rows.map(r => `<tr><td>${r.text}</td><td></td>${includeStatus ? `<td>${r.status}</td>` : ''}</tr>`).join('') : `<tr><td colspan="${includeStatus ? 3 : 2}">No units</td></tr>`}</tbody></table></div></section>`;
+  function table(title, units) {
+    const rows = groupRows(units);
+    return `<section><h3>${title} — ${units.length} units</h3><div style="overflow:auto"><table style="width:100%;border-collapse:collapse" class="data-table"><thead><tr><th>Floor / Unit Nos.</th><th>Unit Type</th></tr></thead><tbody>${rows.length ? rows.map(r => `<tr><td>${r.text}</td><td>${r.type}</td></tr>`).join('') : '<tr><td colspan="2">No units</td></tr>'}</tbody></table></div></section>`;
   }
   function render() {
     if (busy) return;
-    clearResult(); message('');
+    clearResult(); message(''); $('sldRoomNote').textContent = window.ELUFlatTypes?.note(block.value) || '';
     if (!block.value) { $('sldLists').innerHTML = '<p>Select a block to view its unit lists and download the diagram PDF.</p>'; return; }
     const data = records();
-    $('sldLists').innerHTML = table('With Upgrading of Sub Main Cable · Opt-In', data.withUpgrade, false)
-      + table('Without Upgrading of Sub Main Cable · Opt-Out / NR / Confirmation', data.withoutUpgrade, true);
+    $('sldLists').innerHTML = table('With Upgrading of Sub Main Cable', data.withUpgrade)
+      + table('Without Upgrading of Sub Main Cable', data.withoutUpgrade);
   }
   window.renderSingleLineDiagram = render;
   function loadBlocks() {
@@ -103,36 +101,29 @@
       function line(page, x1, y1, x2, y2) {
         page.drawLine({start: {x: x1, y: page.getHeight() - y1}, end: {x: x2, y: page.getHeight() - y2}, thickness: .6, color: ink});
       }
-      for (const [index, units, includeStatus] of [[0, data.withUpgrade, false], [1, data.withoutUpgrade, true]]) {
-        const rows = groupRows(units, includeStatus), top = index ? 458 : 366, rowHeight = 17;
+      for (const [index, units] of [[0, data.withUpgrade], [1, data.withoutUpgrade]]) {
+        const rows = groupRows(units), top = index ? 458 : 366, rowHeight = 17;
         const capacity = Math.floor((792 - top - 28 - 22) / rowHeight), chunks = Math.max(1, Math.ceil(rows.length / capacity));
         for (let n = 0; n < chunks; n++) {
           const [page] = await pdf.copyPages(template, [index]); pdf.addPage(page);
           page.pushOperators(L.pushGraphicsState(), L.beginText(), L.setCharacterSpacing(0), L.setWordSpacing(0), L.setCharacterSqueeze(100), L.setTextRenderingMode(0), L.endText());
-          const left = 36, right = 559, typeX = includeStatus ? 317 : 430, statusX = 405;
+          const left = 36, right = 559, typeX = 430;
           text(page, `BLK ${blk} ${street}`, left, top - 24, 11, true);
           const heading = index ? 'Residential Unit Without Upgrading of Sub Main Cable' : 'Residential Unit With Upgrading of Sub Main Cable';
-          text(page, heading, left + 6, top + 6, includeStatus ? 8.3 : 9, true);
-          // Header occupies two lines in the narrower first column.
-          if (includeStatus) {
-            page.drawRectangle({x: left + 2, y: page.getHeight() - top - 27, width: typeX - left - 4, height: 26, color: L.rgb(1, 1, 1)});
-            text(page, 'Residential Unit Without Upgrading', left + 6, top + 3, 8.3, true);
-            text(page, 'of Sub Main Cable', left + 6, top + 14, 8.3, true);
-          }
+          text(page, heading, left + 6, top + 6, 9, true);
           text(page, 'Unit Type', typeX + 7, top + 8, 9, true);
-          if (includeStatus) text(page, 'Register Status', statusX + 7, top + 8, 9, true);
-          const chunk = rows.slice(n * capacity, (n + 1) * capacity), shown = chunk.length ? chunk : [{text: 'No units', status: ''}];
+          const chunk = rows.slice(n * capacity, (n + 1) * capacity), shown = chunk.length ? chunk : [{text: 'No units', type: ''}];
           let y = top + 28;
           line(page, left, top, right, top); line(page, left, y, right, y);
           for (const row of shown) {
             text(page, row.text, left + 6, y + 4, 8.8);
-            if (includeStatus) text(page, row.status, statusX + 7, y + 4, 8.1);
+            text(page, row.type, typeX + 7, y + 4, 8.8);
             y += rowHeight; line(page, left, y, right, y);
           }
-          for (const x of [left, typeX, ...(includeStatus ? [statusX] : []), right]) line(page, x, top, x, y);
+          for (const x of [left, typeX, right]) line(page, x, top, x, y);
           text(page, `TOTAL ${units.length} UNITS${chunks > 1 ? ` | Part ${n + 1}/${chunks}` : ''}`, left + 6, y + 6, 9.5, true);
           line(page, left, y + 22, right, y + 22); line(page, left, y, left, y + 22); line(page, right, y, right, y + 22);
-          text(page, 'Unit Type left blank pending verified room-type details.', left, 810, 8);
+          if (!window.ELUFlatTypes?.blockType(blk)) text(page, 'Unit Type left blank pending verified unit-wise room-type details.', left, 810, 8);
           page.pushOperators(L.popGraphicsState());
         }
       }
@@ -141,7 +132,7 @@
       $('sldSave').href = resultUrl; $('sldSave').download = name;
       $('sldOpen').href = resultUrl; $('sldPreview').src = resultUrl; $('sldResult').hidden = false;
       $('sldSave').click();
-      message(`PDF ready: ${data.withUpgrade.length} Opt-In units first; ${data.withoutUpgrade.length} Opt-Out / NR / Confirmation units after. ${pdf.getPageCount()} page(s). Unit Type is blank.`);
+      message(`PDF ready: ${data.withUpgrade.length} units with upgrading; ${data.withoutUpgrade.length} units without upgrading. ${pdf.getPageCount()} page(s). ${window.ELUFlatTypes?.note(blk) || ''}`);
     } catch (e) { message('PDF could not be prepared: ' + (e.message || String(e))); }
     finally { busy = false; [zone, block, $('sldDownload')].forEach(e => { e.disabled = false; }); }
   }
