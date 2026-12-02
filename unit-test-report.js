@@ -15,59 +15,58 @@
     const {PDFDocument,StandardFonts,rgb} = PDFLib;
     const doc = await PDFDocument.create(), regular = await doc.embedFont(StandardFonts.Helvetica), bold = await doc.embedFont(StandardFonts.HelveticaBold), symbol = await doc.embedFont(StandardFonts.Symbol);
     const gray=rgb(.91,.93,.95), black=rgb(0,0,0), W=595.28,H=841.89, left=34, width=W-68;
-    const chunks=[];for(let i=0;i<records.length;i+=66)chunks.push(records.slice(i,i+66));
-    if(!chunks.length)throw new Error('No units found for this block.');
-    for(const [pageIndex,chunk] of chunks.entries()){
-      const page=doc.addPage([W,H]);
-      const line=(x,y,x2,y2)=>page.drawLine({start:{x,y:H-y},end:{x:x2,y:H-y2},thickness:.45,color:black});
-      const text=(value,x,y,w,h,size=7.4,isBold=false,align='center')=>{
-        const font=isBold?bold:regular, lines=String(value??'').split('\n');
-        for(let n=0;n<lines.length;n++){
-          const runs=lines[n].split(/(Ω)/).map(value=>({value,font:value==='Ω'?symbol:font}));
-          const measure=s=>runs.reduce((sum,r)=>sum+r.font.widthOfTextAtSize(r.value,s),0);
-          let s=size;while(measure(s)>w-5&&s>4.4)s-=.2;
-          let tx=align==='left'?x+3:x+(w-measure(s))/2;
-          for(const r of runs){page.drawText(r.value,{x:tx,y:H-y-(h-lines.length*(size+1))/2-size-n*(size+1),size:s,font:r.font,color:black});tx+=r.font.widthOfTextAtSize(r.value,s);}
-        }
-      };
-      const cell=(value,x,y,w,h,label=false,align='left',size=7.4)=>{
-        page.drawRectangle({x,y:H-y-h,width:w,height:h,borderColor:black,borderWidth:.45,...(label?{color:gray}:{})});text(value,x,y,w,h,size,label,align);
-      };
-      text('UNIT TEST REPORT',left,32,width,16,11,true);line(W/2-65,47,W/2+65,47);
-      let y=53;
-      cell('Contract Title',left,y,96,23,true);
-      cell('ELECTRICAL LOAD UPGRADING (ELU) TO BLOCKS 531-562 &\n564 - 569 PASIR RIS DRIVE 1 / STREET 51',left+96,y,250,23);
-      cell('Block',left+346,y,90,23,true);cell(settings.block,left+436,y,width-436,23,false,'center');y+=23;
-      const meta=[['Metering Cable Size',96,true],[settings.cable||'10 mm²',86,false],['Testing Date',79,true],[settings.testDate||'',85,false],['Room Type',90,true],[window.ELUFlatTypes?.blockType(settings.block)||settings.room||'',width-436,false]];
-      let x=left;for(const [v,w,label] of meta){cell(v,x,y,w,13,label,label?'left':'center');x+=w;}y+=13;
-      cell('Meterboard MCB/Isolator Rating & Type (Before & After PUB Meter)',left,y,260,13,true);
-      cell(settings.mcb||'40A DP MCB M6 Type C / 40A DP MCB M6 Type B',left+260,y,width-260,13);y+=13;
-      cell('Main Consumer Unit Make & Type',left,y,260,13,true);cell(settings.consumer||'N.A.',left+260,y,width-260,13);y+=13;
-      for(const parts of [['Water Heater Pt = N.A. No(s).','DC Door Bell Pt = N.A. No(s).','15A S/S/O = N.A. No(s).'],['20A Isolator = N.A. No(s).','Lamp Points = N.A. No(s).','13A S/S/O = N.A. No(s).']]){
-        parts.forEach((v,i)=>cell(v,left+i*width/3,y,width/3,12));y+=12;
+    if(!records.length)throw new Error('No units found for this block.');
+    const page=doc.addPage([W,H]);
+    const line=(x,y,x2,y2)=>page.drawLine({start:{x,y:H-y},end:{x:x2,y:H-y2},thickness:.45,color:black});
+    const text=(value,x,y,w,h,size=7.4,isBold=false,align='center')=>{
+      const font=isBold?bold:regular, lines=String(value??'').split('\n');
+      for(let n=0;n<lines.length;n++){
+        const runs=lines[n].split(/(Ω)/).map(value=>({value,font:value==='Ω'?symbol:font}));
+        const measure=s=>runs.reduce((sum,r)=>sum+r.font.widthOfTextAtSize(r.value,s),0);
+        let s=size;while(measure(s)>w-5&&s>4.4)s-=.2;
+        let tx=align==='left'?x+3:x+(w-measure(s))/2;
+        for(const r of runs){page.drawText(r.value,{x:tx,y:H-y-(h-lines.length*(size+1))/2-size-n*(size+1),size:s,font:r.font,color:black});tx+=r.font.widthOfTextAtSize(r.value,s);}
       }
-      const top=y+16, gap=11, half=(width-gap)/2, rowH=9.4, headerH=33;
-      const rowCount=Math.ceil(chunk.length/2);
-      for(let side=0;side<2;side++){
-        const x0=left+side*(half+gap), cols=[45,28,31,31,45,43,0];cols[6]=half-cols.slice(0,6).reduce((a,b)=>a+b,0);
-        let cx=x0;
-        const headers=['Unit No.','Phase','L-N','LN-E','Metering\nSeq./Pol./\nEarthing','RCCB\nTripping\n(30mA)','Result'];
-        for(let j=0;j<7;j++){
-          if(j===2){cell('Insulation\nResistance\n(MΩ)',cx,top,cols[2]+cols[3],24,true,'center',6);}
-          if(j===2||j===3)cell(headers[j],cx,top+24,cols[j],9,true,'center',6);
-          else cell(headers[j],cx,top,cols[j],headerH,true,'center',6);
-          cx+=cols[j];
-        }
-        for(let r=0;r<rowCount;r++){
-          const item=chunk[side*rowCount+r], vals=item?[item.unit,'',...(item.optout?['N.A.','N.A.','N.A.','N.A.','N.A.']:item.values)]:['','','','','','',''];
-          let xx=x0;vals.forEach((v,c)=>{cell(v,xx,top+headerH+r*rowH,cols[c],rowH,false,'center',6.6);xx+=cols[c];});
-        }
-      }
-      const footer=top+headerH+rowCount*rowH+42;
-      line(left,footer,left+227,footer);text('NAME & SIGNATURE OF PE',left,footer+2,227,14,8,true);
-      line(left+300,footer,left+width,footer);text(printedDate,left+300,footer-14,width-300,13,8);text('DATE',left+300,footer+2,width-300,14,8,true);
-      if(chunks.length>1)text(`${pageIndex+1} / ${chunks.length}`,left,H-30,width,10,6.5);
+    };
+    const cell=(value,x,y,w,h,label=false,align='left',size=7.4)=>{
+      page.drawRectangle({x,y:H-y-h,width:w,height:h,borderColor:black,borderWidth:.45,...(label?{color:gray}:{})});text(value,x,y,w,h,size,label,align);
+    };
+    text('UNIT TEST REPORT',left,32,width,16,11,true);line(W/2-65,47,W/2+65,47);
+    let y=53;
+    cell('Contract Title',left,y,96,23,true);
+    cell('ELECTRICAL LOAD UPGRADING (ELU) TO BLOCKS 531-562 &\n564 - 569 PASIR RIS DRIVE 1 / STREET 51',left+96,y,250,23);
+    cell('Block',left+346,y,90,23,true);cell(settings.block,left+436,y,width-436,23,false,'center');y+=23;
+    const meta=[['Metering Cable Size',96,true],[settings.cable||'10 mm²',86,false],['Testing Date',79,true],[settings.testDate||'',85,false],['Room Type',90,true],[window.ELUFlatTypes?.blockType(settings.block)||settings.room||'',width-436,false]];
+    let x=left;for(const [v,w,label] of meta){cell(v,x,y,w,13,label,label?'left':'center');x+=w;}y+=13;
+    cell('Meterboard MCB/Isolator Rating & Type (Before & After PUB Meter)',left,y,260,13,true);
+    cell(settings.mcb||'40A DP MCB M6 Type C / 40A DP MCB M6 Type B',left+260,y,width-260,13);y+=13;
+    cell('Main Consumer Unit Make & Type',left,y,260,13,true);cell(settings.consumer||'N.A.',left+260,y,width-260,13);y+=13;
+    for(const parts of [['Water Heater Pt = N.A. No(s).','DC Door Bell Pt = N.A. No(s).','15A S/S/O = N.A. No(s).'],['20A Isolator = N.A. No(s).','Lamp Points = N.A. No(s).','13A S/S/O = N.A. No(s).']]){
+      parts.forEach((v,i)=>cell(v,left+i*width/3,y,width/3,12));y+=12;
     }
+    const top=y+16, gap=11, half=(width-gap)/2, headerH=33;
+    const rowCount=Math.ceil(records.length/2), footerGap=32, footerHeight=16, bottomMargin=34;
+    // Use the remaining A4 height for the entire block, including the signature/date area.
+    const availableRowsHeight=H-bottomMargin-footerHeight-footerGap-top-headerH;
+    const rowH=Math.min(14,availableRowsHeight/rowCount), valueSize=Math.min(8,rowH-1.8);
+    for(let side=0;side<2;side++){
+      const x0=left+side*(half+gap), cols=[45,28,31,31,45,43,0];cols[6]=half-cols.slice(0,6).reduce((a,b)=>a+b,0);
+      let cx=x0;
+      const headers=['Unit No.','Phase','L-N','LN-E','Metering\nSeq./Pol./\nEarthing','RCCB\nTripping\n(30mA)','Result'];
+      for(let j=0;j<7;j++){
+        if(j===2){cell('Insulation\nResistance\n(MΩ)',cx,top,cols[2]+cols[3],24,true,'center',6);}
+        if(j===2||j===3)cell(headers[j],cx,top+24,cols[j],9,true,'center',6);
+        else cell(headers[j],cx,top,cols[j],headerH,true,'center',6);
+        cx+=cols[j];
+      }
+      for(let r=0;r<rowCount;r++){
+        const item=records[side*rowCount+r], vals=item?[item.unit,'',...(item.optout?['N.A.','N.A.','N.A.','N.A.','N.A.']:item.values)]:['','','','','','',''];
+        let xx=x0;vals.forEach((v,c)=>{cell(v,xx,top+headerH+r*rowH,cols[c],rowH,false,'center',valueSize);xx+=cols[c];});
+      }
+    }
+    const footer=top+headerH+rowCount*rowH+footerGap;
+    line(left,footer,left+227,footer);text('NAME & SIGNATURE OF PE',left,footer+2,227,14,8,true);
+    line(left+300,footer,left+width,footer);text(printedDate,left+300,footer-14,width-300,13,8);text('DATE',left+300,footer+2,width-300,14,8,true);
     return doc.save();
   }
   window.ELUUnitTestReport={rows,buildPdf,today};
