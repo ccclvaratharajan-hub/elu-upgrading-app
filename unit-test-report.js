@@ -8,8 +8,8 @@
   const today = () => new Intl.DateTimeFormat('en-GB', {timeZone:'Asia/Singapore',day:'2-digit',month:'2-digit',year:'numeric'}).format(new Date());
   const rows = block => getBlockUnits(Number(block)).slice().sort((a,b)=>Number(a.floor)-Number(b.floor)||Number(a.unit)-Number(b.unit)).map(u => {
     const status = currentUnitAppointmentState(u.key).status;
-    const optout = status === 'D', noResponse = status === 'NR', notApplicable = optout || noResponse;
-    return {key:u.key, unit:unitDisplay(u.floor,u.unit), phase:'', optout, noResponse, notApplicable,
+    const optout = status === 'D', noResponse = status === 'NR', pending = status === 'P', notApplicable = optout || noResponse || pending;
+    return {key:u.key, unit:unitDisplay(u.floor,u.unit), phase:'', optout, noResponse, pending, notApplicable,
       values:notApplicable ? ['N.A.','N.A.','N.A.','N.A.','N.A.'] : (edits.get(u.key)||['20','20','OK','N.A.','Pass']).slice()};
   });
   async function buildPdf(records, settings, printedDate = today()) {
@@ -88,7 +88,7 @@
     $('unitTestRoom').placeholder = b.value ? 'Unit-wise details pending' : 'Select block';
     $('unitTestRoom').title = window.ELUFlatTypes?.note(b.value) || '';
     clear();const records=rows(b.value), wrap=$('unitTestRows');wrap.replaceChildren();
-    $('unitTestMessage').textContent=b.value?`${records.length} units · ${records.filter(r=>r.optout).length} opt-out · ${records.filter(r=>r.noResponse).length} NR (N.A.) · Phase blank · Footer date follows the print day.`:'Choose a block.';
+    $('unitTestMessage').textContent=b.value?`${records.length} units · ${records.filter(r=>r.optout).length} opt-out · ${records.filter(r=>r.noResponse).length} NR · ${records.filter(r=>r.pending).length} pending (N.A.) · Phase blank · Footer date follows the print day.`:'Choose a block.';
     if(!b.value)return;
     const table=document.createElement('table');table.style.cssText='width:100%;background:white;border-collapse:collapse';
     const head=table.createTHead().insertRow();['Unit No.','Phase','L–N (MΩ)','LN–E (MΩ)','Metering Seq./Pol./Earthing','RCCB (30mA)','Result'].forEach(v=>{const th=document.createElement('th');th.textContent=v;head.append(th);});
