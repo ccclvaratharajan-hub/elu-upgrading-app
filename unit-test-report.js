@@ -7,9 +7,10 @@
   let resultUrl = '', busy = false;
   const today = () => new Intl.DateTimeFormat('en-GB', {timeZone:'Asia/Singapore',day:'2-digit',month:'2-digit',year:'numeric'}).format(new Date());
   const rows = block => getBlockUnits(Number(block)).slice().sort((a,b)=>Number(a.floor)-Number(b.floor)||Number(a.unit)-Number(b.unit)).map(u => {
-    const optout = currentUnitAppointmentState(u.key).status === 'D';
-    return {key:u.key, unit:unitDisplay(u.floor,u.unit), phase:'', optout,
-      values:optout ? ['N.A.','N.A.','N.A.','N.A.','N.A.'] : (edits.get(u.key)||['20','20','OK','N.A.','Pass']).slice()};
+    const status = currentUnitAppointmentState(u.key).status;
+    const optout = status === 'D', noResponse = status === 'NR', notApplicable = optout || noResponse;
+    return {key:u.key, unit:unitDisplay(u.floor,u.unit), phase:'', optout, noResponse, notApplicable,
+      values:notApplicable ? ['N.A.','N.A.','N.A.','N.A.','N.A.'] : (edits.get(u.key)||['20','20','OK','N.A.','Pass']).slice()};
   });
   async function buildPdf(records, settings, printedDate = today()) {
     const {PDFDocument,StandardFonts,rgb} = PDFLib;
@@ -60,7 +61,7 @@
         cx+=cols[j];
       }
       for(let r=0;r<rowCount;r++){
-        const item=records[side*rowCount+r], vals=item?[item.unit,'',...(item.optout?['N.A.','N.A.','N.A.','N.A.','N.A.']:item.values)]:['','','','','','',''];
+        const item=records[side*rowCount+r], vals=item?[item.unit,'',...((item.notApplicable||item.optout)?['N.A.','N.A.','N.A.','N.A.','N.A.']:item.values)]:['','','','','','',''];
         let xx=x0;vals.forEach((v,c)=>{cell(v,xx,top+headerH+r*rowH,cols[c],rowH,false,'center',valueSize);xx+=cols[c];});
       }
     }
@@ -87,12 +88,12 @@
     $('unitTestRoom').placeholder = b.value ? 'Unit-wise details pending' : 'Select block';
     $('unitTestRoom').title = window.ELUFlatTypes?.note(b.value) || '';
     clear();const records=rows(b.value), wrap=$('unitTestRows');wrap.replaceChildren();
-    $('unitTestMessage').textContent=b.value?`${records.length} units · ${records.filter(r=>r.optout).length} opt-out (N.A.) · Phase blank · Footer date follows the print day.`:'Choose a block.';
+    $('unitTestMessage').textContent=b.value?`${records.length} units · ${records.filter(r=>r.optout).length} opt-out · ${records.filter(r=>r.noResponse).length} NR (N.A.) · Phase blank · Footer date follows the print day.`:'Choose a block.';
     if(!b.value)return;
     const table=document.createElement('table');table.style.cssText='width:100%;background:white;border-collapse:collapse';
     const head=table.createTHead().insertRow();['Unit No.','Phase','L–N (MΩ)','LN–E (MΩ)','Metering Seq./Pol./Earthing','RCCB (30mA)','Result'].forEach(v=>{const th=document.createElement('th');th.textContent=v;head.append(th);});
     const body=table.createTBody();
-    for(const r of records){const tr=body.insertRow();const unitCell=tr.insertCell();unitCell.textContent=r.unit;unitCell.style.cssText='white-space:nowrap;min-width:85px';tr.insertCell().textContent='';r.values.forEach((v,i)=>{const td=tr.insertCell();if(r.optout){td.textContent='N.A.';return;}const input=document.createElement('input');input.value=v;input.setAttribute('aria-label',`${r.unit} ${head.cells[i+2].textContent}`);input.style.cssText='width:100%;min-width:54px;box-sizing:border-box';input.oninput=()=>{const values=(edits.get(r.key)||r.values).slice();values[i]=input.value;edits.set(r.key,values);clear();};td.append(input);});}
+    for(const r of records){const tr=body.insertRow();const unitCell=tr.insertCell();unitCell.textContent=r.unit;unitCell.style.cssText='white-space:nowrap;min-width:85px';tr.insertCell().textContent='';r.values.forEach((v,i)=>{const td=tr.insertCell();if(r.notApplicable){td.textContent='N.A.';return;}const input=document.createElement('input');input.value=v;input.setAttribute('aria-label',`${r.unit} ${head.cells[i+2].textContent}`);input.style.cssText='width:100%;min-width:54px;box-sizing:border-box';input.oninput=()=>{const values=(edits.get(r.key)||r.values).slice();values[i]=input.value;edits.set(r.key,values);clear();};td.append(input);});}
     wrap.append(table);
   }
   function blocks(){b.innerHTML='<option value="">Select block</option>'+(ZONE_BLOCKS[z.value]||[]).map(n=>`<option value="${n}">${n}</option>`).join('');refresh();}
