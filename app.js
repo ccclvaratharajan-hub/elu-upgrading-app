@@ -579,6 +579,15 @@ function unitHasResidentIdentity(key){
 
 
 function currentUnitAppointmentState(key){
+  const live=unitAppointmentStateBeforeZone1(key);
+  // Owner request: classify Zone 1 Pending as NR throughout the app and reports.
+  // Preserve saved details, decisions and audit; other zones keep their rules.
+  const unit=state.units[key];
+  if(live.status==="P"&&unit&&zoneOfBlock(unit.block)===1)return {...live,status:"NR"};
+  return live;
+}
+
+function unitAppointmentStateBeforeZone1(key){
   const manual=manualStatusOverride(key);
   if(manual){
     // A later Survey Register response supersedes an older NR decision only.
