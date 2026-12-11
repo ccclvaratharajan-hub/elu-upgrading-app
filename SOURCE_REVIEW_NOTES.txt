@@ -1,0 +1,16 @@
+Source transcription review notes
+
+- 565 MSB-1: Riser A first unit number is difficult to read; entered 128-130. Verify against the source.
+- 565-568 MSB-1: retained printed 550 kVA; handwritten 600A is shown separately as a source note. No conversion between A and kVA was made.
+- 569 Phasing: source says all risers same; all seven risers use the corrected pattern. Unit numbers for risers 4 and 5 were not written, so their unit headers are blank.
+- 566/568 Bonding: added P9 circuit; its unwritten polarity/ECC results remain blank.
+- 569 Bonding: added P9-P12 from the handwriting. Their storeys and test results were not supplied and remain blank.
+- 566 PL-2: first group labels are overwritten; final GA/GB/LA was used. Check these three labels.
+- 569 PL-1: handwritten L17 is outside the original table and is included. Review its spare/circuit status.
+- All five blocks: no 564 test readings were reused. Unwritten source readings remain blank.
+- 568 CU-S: an additional handwritten note below P9 is not legible enough to identify a circuit; not turned into a test result.
+- 569 CU-S: handwritten final labels S11/S8/S2/S4/S7/S8 and added P7-P12 retained; P3 was not clearly overwritten, so its printed label remains. Phase column was unwritten and remains blank.
+- 565/567/568 CP and 566/568/569 OLS: the source page is crossed out. The form is retained in sequence with empty readings.
+- 569 CP: source contains S2 twice; both entries retained rather than silently renumbering circuits.
+
+These are editable report drafts. No signature has been applied. Verify readings against the signed source before final issue.

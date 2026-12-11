@@ -1,4 +1,4 @@
-/* V218: independent editable electrical forms; only encrypted report-prefixed meta records are written. */
+/* V220: independent editable electrical forms; only encrypted report-prefixed meta records are written. */
 (() => {
 'use strict';
 const host=document.getElementById('electricalTestReportHost'),base=window.ELUElectricalTemplates;
@@ -27,11 +27,27 @@ function blankReport(t,block,zone){
    if(t.trim()==='564'){c.text=String(block);return;}
    if(t.includes('ELECTRICAL LOAD UPGRADING'))return;
    if(circuit){if(ri>0)c.text=t.includes('EXISTING SWITCHROOM')?t:'';return;}
-   if(c.style.bold||labels.test(t)||c.col===0){c.text=t.replace(/#\d{2}[-–]\d{2}\/\d+[-–]\d+/g,'').replace(/\(\d{3}[-–]\d{3}\)/g,'').trimEnd();return;}
+   if(c.fixed||c.style.bold||labels.test(t)||c.col===0){c.text=t.replace(/#\d{2}[-–]\d{2}\/\d+[-–]\d+/g,'').replace(/\(\d{3}[-–]\d{3}\)/g,'').trimEnd();return;}
    c.text='';
   }));
  }
  return r;
+}
+function repairForm(r){
+ if(r.formatVersion>=219)return;
+ const t=template(r.id);if(!t)return;
+ for(const i of t.items){if(i.type!=='table')continue;const old=r.items.find(n=>n.id===i.id);
+ if(!old){if(i.id.endsWith('-signature'))r.items.push({type:'p',id:'signature-gap',text:'',original:'',height:45,left:0,right:0,style:{size:6.5,align:'left'}},clone(i));continue;}
+ for(const row of i.rows)for(const c of row.cells){const oc=old.rows.flatMap(r=>r.cells).find(n=>n.id===c.id);if(!oc)continue;if(c.fixed&&!oc.text.trim())oc.text=c.text;if(c.fixed)oc.fixed=true;if(oc.text===String(r.block))oc.style.align='left';if(oc.style.size>12)oc.style.size=c.style.size||6.5;}
+ }r.formatVersion=219;
+}
+function sheetIds(block){return base.blockOrder?.[String(block)]||base.templates.filter(t=>t.id!=='cp').map(t=>t.id);}
+function preparedReport(id,block,zone){const ready=base.blockReports?.[String(block)]?.[id];return ready?clone(ready):String(block)==='564'?sampleReport(template(id),block,zone):blankReport(template(id),block,zone);}
+function fillSheets(){const old=$('etrSheet').value;$('etrSheet').innerHTML=sheetIds($('etrBlock').value).map((id,i)=>`<option value="${id}">${i+1}. ${escape((base.blockReports?.[$('etrBlock').value]?.[id]||template(id)).name)}</option>`).join('');if(sheetIds($('etrBlock').value).includes(old))$('etrSheet').value=old;}
+async function blockReports(){
+ await flush();const block=report.block,zone=report.zone,active=clone(report),result=[];
+ for(const id of sheetIds(block)){if(id===active.id){result.push(active);continue;}const saved=await readReport(key(block,id));const r=saved?.payload?await decryptPayload(saved.payload,secureSessionKey):preparedReport(id,block,zone);repairForm(r);result.push(r);}
+ return result;
 }
 function sampleReport(t,block,zone){const r=clone(t);r.block=String(block);r.zone=String(zone);return r;}
 async function readReport(k){
@@ -54,26 +70,28 @@ async function load(){
  loading=true;
  try{await flush();const k=key(block,sheet),saved=await readReport(k);if(serial!==loadSerial)return;
   if(saved?.payload){report=await decryptPayload(saved.payload,secureSessionKey);hasSaved=true;}
-  else{report=block==='564'?sampleReport(template(sheet),block,$('etrZone').value):blankReport(template(sheet),block,$('etrZone').value);hasSaved=false;}
-  if(serial!==loadSerial)return;currentKey=k;revision=savedRevision=0;selectedTable='';renderPaper();message(hasSaved?'Saved report loaded.':'New report · click a cell to type. Press Save to keep this sheet.');
+  else{report=preparedReport(sheet,block,$('etrZone').value);hasSaved=false;}
+  if(serial!==loadSerial)return;repairForm(report);currentKey=k;revision=savedRevision=0;selectedTable='';renderPaper();message(hasSaved?'Saved report loaded.':'New report · click a cell to type. Press Save to keep this sheet.');
  }catch(e){message('Could not load this sheet: '+e.message,true);}finally{if(serial===loadSerial)loading=false;}
 }
 const $=id=>host.querySelector('#'+id);
 function controls(){host.innerHTML=`<article class="panel etr-panel">
- <div class="etr-controls"><label>Zone<select id="etrZone">${Object.keys(ZONE_BLOCKS).map(z=>`<option value="${z}">Zone ${z}</option>`).join('')}</select></label><label>Block<select id="etrBlock"></select></label><label class="etr-sheet-label">Separate sheet<select id="etrSheet">${base.templates.map((t,i)=>`<option value="${t.id}">${i+1}. ${escape(t.name)}</option>`).join('')}</select></label>
- <button type="button" class="primary-btn" id="etrSave">Save</button><button type="button" class="primary-btn" id="etrWord">Download Word</button><button type="button" class="primary-btn" id="etrPdf">Download PDF</button><button type="button" class="secondary-btn" id="etrPrint">Print / Save PDF</button></div>
+ <div class="etr-controls"><label>Zone<select id="etrZone">${Object.keys(ZONE_BLOCKS).map(z=>`<option value="${z}">Zone ${z}</option>`).join('')}</select></label><label>Block<select id="etrBlock"></select></label><label class="etr-sheet-label">Edit sheet<select id="etrSheet">${base.templates.map((t,i)=>`<option value="${t.id}">${i+1}. ${escape(t.name)}</option>`).join('')}</select></label>
+ <button type="button" class="primary-btn" id="etrSave">Save</button><button type="button" class="secondary-btn" id="etrPrepared">Use prepared sheet</button><button type="button" class="primary-btn" id="etrWord">Download block Word</button><button type="button" class="primary-btn" id="etrPdf">Download block PDF</button><button type="button" class="secondary-btn" id="etrPrint">Print all 10 sheets</button></div>
  <p id="etrMessage" role="status" aria-live="polite">Choose a block and sheet.</p>
- <div class="etr-editbar"><label>Selected table<select id="etrTables"></select></label><button type="button" id="etrAddRow">+ Row below</button><button type="button" id="etrAddCol">+ Column</button><button type="button" id="etrDeleteRow">Remove row</button><button type="button" id="etrDeleteCol">Remove last column</button><button type="button" id="etrDeleteTable">Remove table</button>
+ <div class="etr-editbar"><label>Selected table<select id="etrTables"></select></label><label>Alignment<select id="etrAlign"><option value="left">Left</option><option value="center">Centre</option><option value="right">Right</option></select></label><label>Font size<select id="etrFont"><option value="6">6 pt</option><option value="6.5">6.5 pt</option><option value="7">7 pt</option><option value="7.5">7.5 pt</option><option value="8">8 pt</option><option value="9">9 pt</option><option value="10">10 pt</option><option value="11">11 pt</option><option value="12">12 pt</option></select></label><label>Apply to<select id="etrScope"><option value="cell">Selected cell</option><option value="row">Selected row</option><option value="table">Whole table</option></select></label><button type="button" id="etrAddRow">+ Row below</button><button type="button" id="etrAddCol">+ Column</button><button type="button" id="etrDeleteRow">Remove row</button><button type="button" id="etrDeleteCol">Remove last column</button><button type="button" id="etrDeleteTable">Remove table</button>
  <details><summary>+ Extra table</summary><div class="etr-add-table"><label>Rows<input id="etrNewRows" type="number" min="1" max="50" value="4"></label><label>Columns<input id="etrNewCols" type="number" min="1" max="15" value="4"></label><button type="button" id="etrAddTable">Insert after selected table</button></div></details></div>
- <p class="etr-hint">10 independent sheets per block. Click any text or cell to type. Select a cell to add a row below it. Added tables print with the report.</p>
+ <p class="etr-hint">One block download contains all 10 sheets in order, one A4 page per sheet. Click any text or cell to type. Select a cell to add a row below it. Added tables print with the report.</p>
  <div class="etr-workspace"><div id="etrPaper" class="etr-paper" aria-label="Editable test report"></div></div></article>`;
  $('etrZone').onchange=async()=>{try{await flush();fillBlocks();await load();}catch(e){message(e.message,true);}};
- $('etrBlock').onchange=load;$('etrSheet').onchange=load;
+ $('etrBlock').onchange=()=>{fillSheets();return load();};$('etrSheet').onchange=load;
  $('etrSave').onclick=()=>run(async()=>{if(revision===savedRevision)revision++;await flush();message('Report saved.');});
+ $('etrPrepared').onclick=()=>run(async()=>{if(!base.blockReports?.[report.block]?.[report.id])throw new Error('No prepared source data for this block.');if(!confirm('Replace ONLY this editable report sheet with the prepared source values? Saved report edits on this sheet will be replaced. Resident records, photos and statuses are untouched.'))return;report=preparedReport(report.id,report.block,report.zone);markChanged();renderPaper();await flush();message('Prepared source data loaded for this sheet.');});
  $('etrWord').onclick=()=>run(()=>downloadWord());$('etrPdf').onclick=()=>run(()=>downloadPdf());$('etrPrint').onclick=()=>run(()=>printReport());
+ $('etrAlign').onchange=()=>formatSelection('align',$('etrAlign').value);$('etrFont').onchange=()=>formatSelection('size',Number($('etrFont').value));
  $('etrTables').onchange=()=>{selectedTable=$('etrTables').value;selectedRow=0;selectedColumn=0;highlight();};
  $('etrAddRow').onclick=()=>changeStructure('row');$('etrAddCol').onclick=()=>changeStructure('column');$('etrDeleteRow').onclick=()=>changeStructure('removeRow');$('etrDeleteCol').onclick=()=>changeStructure('removeColumn');$('etrDeleteTable').onclick=()=>changeStructure('removeTable');$('etrAddTable').onclick=()=>changeStructure('table');
- $('etrPaper').addEventListener('focusin',e=>{const t=e.target.closest('[data-table]');if(t){selectedTable=t.dataset.table;selectedRow=Number(e.target.dataset.row||0);selectedColumn=Number(e.target.dataset.col||0);$('etrTables').value=selectedTable;highlight();}});
+ $('etrPaper').addEventListener('focusin',e=>{const t=e.target.closest('[data-table]');if(t){selectedTable=t.dataset.table;selectedRow=Number(e.target.dataset.row||0);selectedColumn=Number(e.target.dataset.col||0);$('etrTables').value=selectedTable;const c=report?.items.find(t=>t.id===selectedTable)?.rows[selectedRow]?.cells.find(c=>c.col===selectedColumn);if(c){$('etrAlign').value=c.style.align||'left';$('etrFont').value=String(c.style.size||6.5);}highlight();}});
  $('etrPaper').addEventListener('input',e=>{const el=e.target.closest('[data-edit]');if(!el||!report)return;const txt=el.innerText.replace(/\r/g,'');
   if(el.dataset.type==='p')report.items.find(i=>i.id===el.dataset.edit).text=txt;
   else{const t=report.items.find(i=>i.id===el.dataset.table),c=t?.rows[Number(el.dataset.row)]?.cells.find(c=>c.id===el.dataset.edit);if(c)c.text=txt;}
@@ -82,7 +100,7 @@ function controls(){host.innerHTML=`<article class="panel etr-panel">
  $('etrPaper').addEventListener('paste',e=>{if(!e.target.closest('[data-edit]'))return;e.preventDefault();const text=e.clipboardData.getData('text/plain');document.execCommand('insertText',false,text);});
  fillBlocks();
 }
-function fillBlocks(){const old=$('etrBlock').value;$('etrBlock').innerHTML=ZONE_BLOCKS[$('etrZone').value].map(b=>`<option value="${b}">Blk ${b}</option>`).join('');if(ZONE_BLOCKS[$('etrZone').value].map(String).includes(old))$('etrBlock').value=old;}
+function fillBlocks(){const old=$('etrBlock').value;$('etrBlock').innerHTML=ZONE_BLOCKS[$('etrZone').value].map(b=>`<option value="${b}">Blk ${b}</option>`).join('');if(ZONE_BLOCKS[$('etrZone').value].map(String).includes(old))$('etrBlock').value=old;fillSheets();}
 async function run(fn){if(loading){message('Please wait for the selected sheet to finish loading.');return;}if(busy)return;busy=true;try{await fn();}catch(e){console.error('Electrical report',e);message(e.message,true);}finally{busy=false;}}
 function borderCSS(b){return b&&!['nil','none'].includes(b.val)?`${b.size||.5}pt solid #${b.color==='auto'?'000000':b.color||'000000'}`:'none';}
 function edge(table,cell,side,ri){return cell.borders?.[side]||table.borders?.[side]||table.borders?.[(side==='left'||side==='right')?'insideV':'insideH'];}
@@ -103,7 +121,14 @@ function renderPaper(){if(!report)return;const paper=$('etrPaper');paper.replace
  const tables=report.items.filter(i=>i.type==='table');$('etrTables').innerHTML=tables.map((t,i)=>`<option value="${t.id}">Table ${i+1}</option>`).join('');if(!tables.some(t=>t.id===selectedTable))selectedTable=tables[0]?.id||'';$('etrTables').value=selectedTable;highlight();
 }
 function highlight(){host.querySelectorAll('.etr-table').forEach(t=>t.classList.toggle('etr-selected',t.dataset.table===selectedTable));}
-function freshCell(col,text='',span=1){return{id:'cell-'+uuid(),text,original:'',xml:'',col,span,merge:'',rowspan:1,style:{size:7,align:'center'},borders:{}};}
+
+function formatSelection(property,value){
+ const t=report?.items.find(t=>t.id===selectedTable);if(!t)return;
+ const scope=$('etrScope').value;
+ t.rows.forEach((row,ri)=>row.cells.forEach(c=>{if(scope==='table'||(ri===selectedRow&&(scope==='row'||c.col===selectedColumn)))c.style[property]=value;}));
+ markChanged();renderPaper();
+}
+function freshCell(col,text='',span=1){return{id:'cell-'+uuid(),text,original:'',xml:'',col,span,merge:'',rowspan:1,style:{size:6.5,align:col===0?'left':'center'},borders:{}};}
 function changeStructure(action){try{
  if(!report||loading)return;const t=report.items.find(i=>i.id===selectedTable),index=report.items.indexOf(t);
  if(action==='table'){
@@ -116,7 +141,7 @@ function changeStructure(action){try{
    const at=Math.min(selectedRow+1,t.rows.length),prev=t.rows[Math.min(selectedRow,t.rows.length-1)];
    // Keep merged header groups intact: insert below the complete group, never inside it.
    const ends=prev.cells.map(c=>selectedRow+(c.rowspan||1));const pos=Math.max(at,...ends);
-   const cells=Array.from({length:t.columns.length},(_,ci)=>freshCell(ci));t.rows.splice(pos,0,{height:Math.max(15,prev.height),xmlProps:'',cells});selectedRow=pos;
+   const cells=Array.from({length:t.columns.length},(_,ci)=>Object.assign(freshCell(ci),{style:clone(prev.cells.find(c=>c.col===ci)?.style||{size:6.5,align:ci===0?'left':'center'})}));t.rows.splice(pos,0,{height:Math.max(15,prev.height),xmlProps:'',cells});selectedRow=pos;
   }
   if(action==='column'){
    const n=t.columns.length;if(n>=15)throw new Error('This table already has 15 columns.');const total=t.columns.reduce((a,b)=>a+b,0);t.columns=t.columns.map(w=>w*n/(n+1));t.columns.push(total/(n+1));
@@ -145,15 +170,19 @@ function cellXML(c,width){
  const pr=children(node,'tcPr')[0]||node.insertBefore(xmlEl(doc,'tcPr'),node.firstChild);
  for(const tag of ['tcW','gridSpan','vMerge'])for(const n of children(pr,tag))n.remove();pr.append(xmlEl(doc,'tcW',{w:Math.round(width*20),type:'dxa'}));if(c.span>1)pr.append(xmlEl(doc,'gridSpan',{val:c.span}));if(c.merge)pr.append(xmlEl(doc,'vMerge',c.merge==='restart'?{val:'restart'}:{}));
  if(c.text!==c.original||!c.xml){let p=children(node,'p')[0];if(!p){p=xmlEl(doc,'p');node.append(p);}replaceParagraphText(p,c.text);for(const n of children(node,'p').slice(1))n.remove();}
+ for(const p of children(node,'p')){
+ let pp=children(p,'pPr')[0];if(!pp){pp=xmlEl(doc,'pPr');p.insertBefore(pp,p.firstChild);}for(const n of children(pp,'jc'))n.remove();pp.append(xmlEl(doc,'jc',{val:c.style.align||'left'}));
+ for(const r of children(p,'r')){let rp=children(r,'rPr')[0];if(!rp){rp=xmlEl(doc,'rPr');r.insertBefore(rp,r.firstChild);}for(const n of children(rp,'sz'))n.remove();rp.append(xmlEl(doc,'sz',{val:Math.round((c.style.size||6.5)*2)}));}
+ }
  return serialize(node);
 }
 function tableXML(t){
  const pr=t.xmlProps||`<w:tblPr xmlns:w="${W}"><w:tblW w:w="0" w:type="auto"/><w:tblInd w:w="${Math.round(t.left*20)}" w:type="dxa"/><w:tblLayout w:type="fixed"/><w:tblBorders>${['top','left','bottom','right','insideH','insideV'].map(s=>`<w:${s} w:val="single" w:sz="4" w:color="000000"/>`).join('')}</w:tblBorders></w:tblPr>`;
  return `<w:tbl xmlns:w="${W}">${pr}<w:tblGrid>${t.columns.map(w=>`<w:gridCol w:w="${Math.round(w*20)}"/>`).join('')}</w:tblGrid>${t.rows.map(row=>`<w:tr><w:trPr><w:cantSplit/><w:trHeight w:val="${Math.round(row.height*20)}" w:hRule="${row.xmlProps&&!row.cells.some(c=>c.text!==c.original)?'exact':'atLeast'}"/></w:trPr>${row.cells.map(c=>cellXML(c,t.columns.slice(c.col,c.col+c.span).reduce((a,b)=>a+b,0))).join('')}</w:tr>`).join('')}</w:tbl>`;
 }
-function paragraphXML(i){if(i.xml){const p=parse(i.xml).documentElement;if(i.text!==i.original)replaceParagraphText(p,i.text);return serialize(p);}return `<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="${Math.round(i.height*20)}" w:lineRule="exact"/></w:pPr></w:p>`;}
+function paragraphXML(i){if(i.xml){const p=parse(i.xml).documentElement;if(i.text!==i.original)replaceParagraphText(p,i.text);let pp=children(p,'pPr')[0];if(!pp){pp=xmlEl(p.ownerDocument,'pPr');p.insertBefore(pp,p.firstChild);}for(const n of children(pp,'jc'))n.remove();pp.append(xmlEl(p.ownerDocument,'jc',{val:i.style.align||'left'}));return serialize(p);}return `<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="${Math.round(i.height*20)}" w:lineRule="exact"/></w:pPr></w:p>`;}
 async function wordBlob(r=report){
- const zip=new JSZip(),body=r.items.map(i=>i.type==='table'?tableXML(i):paragraphXML(i)).join(''),section=base.section;
+ const reports=Array.isArray(r)?r:[r],zip=new JSZip(),body=reports.map(r=>r.items.map(i=>i.type==='table'?tableXML(i):paragraphXML(i)).join('')).join('<w:p><w:pPr><w:pageBreakBefore/><w:spacing w:before="0" w:after="0" w:line="2" w:lineRule="exact"/></w:pPr></w:p>'),section=base.section;
  zip.file('[Content_Types].xml','<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>');
  zip.file('_rels/.rels','<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>');
  zip.file('word/_rels/document.xml.rels','<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>');
@@ -162,7 +191,7 @@ async function wordBlob(r=report){
 }
 function download(blob,name){const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);}
 const fileName=(ext)=>`ELU_Blk${report.block}_${report.id}.${ext}`;
-async function downloadWord(){await flush();download(await wordBlob(),fileName('docx'));message('Editable Word downloaded · '+report.name);}
+async function downloadWord(){const rs=await blockReports();download(await wordBlob(rs),`ELU_Blk${rs[0].block}_All_10_Sheets.docx`);message('One editable Word file downloaded · all 10 sheets · Blk '+rs[0].block);}
 function safePdfText(s){return String(s??'').replace(/\u00a0/g,' ').replace(/[–—−]/g,'-').replace(/[“”]/g,'"').replace(/[‘’]/g,"'").replace(/Ω/g,'Ohm').replace(/\t/g,'    ');}
 function wrapped(text,width,font,size){
  const lines=[];for(const line of safePdfText(text).split('\n')){if(!line){lines.push('');continue;}let current='';for(const ch of line){if(current&&font.widthOfTextAtSize(current+ch,size)>Math.max(1,width-3)){lines.push(current);current=ch;}else current+=ch;}lines.push(current);}return lines;
@@ -194,16 +223,21 @@ async function pdfBytes(r=report){
  }
  return doc.save();
 }
-async function downloadPdf(){await flush();try{const data=await pdfBytes();download(new Blob([data],{type:'application/pdf'}),fileName('pdf'));message('PDF downloaded · '+report.name);}catch(e){if(/encode|WinAnsi/.test(e.message))throw new Error('For these characters, use Print / Save PDF. Your text is preserved.');throw e;}}
+async function downloadPdf(){const rs=await blockReports();try{const data=await blockPdfBytes(rs);download(new Blob([data],{type:'application/pdf'}),`ELU_Blk${rs[0].block}_All_10_Sheets.pdf`);message('One PDF downloaded · all 10 sheets · Blk '+rs[0].block);}catch(e){if(/encode|WinAnsi/.test(e.message))throw new Error('Use Download block Word for non-Latin text, then save as PDF from Word. Your text is preserved.');throw e;}}
+async function blockPdfBytes(reports){
+ const out=await PDFLib.PDFDocument.create();
+ for(const r of reports){const source=await PDFLib.PDFDocument.load(await pdfBytes(r));if(source.getPageCount()!==1)throw new Error(r.name+': content is longer than one A4 page. Shorten the added rows/text before downloading the block.');const [p]=await out.copyPages(source,[0]);out.addPage(p);}
+ return out.save();
+}
 async function printReport(){
- await flush();let frame=document.getElementById('etrPrintFrame');if(frame)frame.remove();frame=document.createElement('iframe');frame.id='etrPrintFrame';frame.title='Electrical test report print';frame.style.cssText='position:fixed;left:-10000px;top:0;width:1px;height:1px';
+ const rs=await blockReports();let frame=document.getElementById('etrPrintFrame');if(frame)frame.remove();frame=document.createElement('iframe');frame.id='etrPrintFrame';frame.title='Electrical test report print';frame.style.cssText='position:fixed;left:-10000px;top:0;width:1px;height:1px';
  frame.onload=()=>{try{frame.contentWindow.focus();frame.contentWindow.print();}catch{message('Use Download PDF and open it to print.',true);}};
- try{const data=await pdfBytes(),url=URL.createObjectURL(new Blob([data],{type:'application/pdf'}));frame.src=url;setTimeout(()=>URL.revokeObjectURL(url),300000);}
- catch(e){if(!/encode|WinAnsi/.test(e.message))throw e;const css=new URL('electrical-test-report.css?v=218',location.href).href;frame.srcdoc='<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="'+escape(css)+'"><style>@page{size:A4;margin:0}html,body{margin:0;background:white}.etr-paper{margin:0;box-shadow:none}.etr-selected{outline:0!important}</style>'+ $('etrPaper').outerHTML;}
+ try{const data=await blockPdfBytes(rs),url=URL.createObjectURL(new Blob([data],{type:'application/pdf'}));frame.src=url;setTimeout(()=>URL.revokeObjectURL(url),300000);}
+ catch(e){if(/encode|WinAnsi/.test(e.message))throw new Error('Use Download block Word for non-Latin text, then print all pages from Word.');throw e;}
  document.body.append(frame);
 }
 controls();
 window.renderElectricalTestReport=()=>{if(!report)return load();};
 document.addEventListener('visibilitychange',()=>{if(document.hidden)flush().catch(()=>{});});
-window.ELUElectricalTestReport={wordBlob,pdfBytes,blankReport,sampleReport,flush,load,getReport:()=>clone(report),templateCount:base.templates.length};
+window.ELUElectricalTestReport={wordBlob,pdfBytes,blockPdfBytes,blockReports,preparedReport,sheetIds,blankReport,sampleReport,flush,load,getReport:()=>clone(report),templateCount:base.templates.length};
 })();
