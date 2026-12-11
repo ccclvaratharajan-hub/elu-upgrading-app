@@ -1,4 +1,4 @@
-/* V220: independent editable electrical forms; only encrypted report-prefixed meta records are written. */
+/* V222: independent editable electrical forms; only encrypted report-prefixed meta records are written. */
 (() => {
 'use strict';
 const host=document.getElementById('electricalTestReportHost'),base=window.ELUElectricalTemplates;
@@ -42,11 +42,54 @@ function repairForm(r){
  }r.formatVersion=219;
 }
 function sheetIds(block){return base.blockOrder?.[String(block)]||base.templates.filter(t=>t.id!=='cp').map(t=>t.id);}
-function preparedReport(id,block,zone){const ready=base.blockReports?.[String(block)]?.[id];return ready?clone(ready):String(block)==='564'?sampleReport(template(id),block,zone):blankReport(template(id),block,zone);}
+function restoreSourceRows(r){
+ if(String(r.block)==='564'||r.visibleSourceRowsVersion>=222)return r;
+ const limits={'msb-1':{'t6':17,'t8':3},'msb-2':{'t5':10,'t7':String(r.block)==='566'?11:12},'pl-1':{'t11':30},'pl-2-gc':{'t11':24},'pl-2-ga':{'t11':29},'cu-s':{'t11':28},ols:{'t11':6},cp:{'t11':5}};
+ const rules=limits[r.id];if(!rules){r.visibleSourceRowsVersion=222;return r;}
+ for(const [suffix,min]of Object.entries(rules)){
+  const t=r.items.find(i=>i.type==='table'&&i.id.endsWith('-'+suffix));if(!t)continue;
+  const donor=t.rows.find((row,ri)=>ri>0&&row.cells.length===t.columns.length&&row.cells.every(c=>c.span===1&&!c.merge))||t.rows.at(-1);let serial=0;
+  const extra=(label='')=>({height:Math.max(10,Math.min(14,donor.height||12)),xmlProps:'',cells:t.columns.map((_,col)=>{const c=clone(donor.cells.find(c=>c.col===col)||donor.cells[0]);return Object.assign(c,{id:t.id+'-visible222-'+serial+'-'+col,text:col===0?label:'',original:'',xml:'',col,span:1,merge:'',rowspan:1,fixed:false,style:Object.assign({},c.style,{bold:false,size:Math.min(8,c.style.size||6.5)})});})});
+  const append=label=>{serial++;t.rows.push(extra(label));};
+  // Retain the original grouped annotation, and give its remaining unused ways
+  // their own visible rows. Never replace an existing cell or reading.
+  if(suffix==='t11'&&r.id.startsWith('pl-')&&r.seedVersion===220){
+   for(let i=t.rows.length-1;i>0;i--){const label=t.rows[i].cells.find(c=>c.col===0)?.text||'',m=label.trim().match(/^(\d+)\s*[- ]?\s*SPARE$/i);if(!m)continue;const n=Math.min(12,Number(m[1]));const added=[];for(let j=1;j<n;j++){serial++;added.push(extra());}t.rows.splice(i+1,0,...added);}
+  }
+  if(r.id==='msb-1'&&suffix==='t6'){
+   const names=t.rows.map(row=>(row.cells.find(c=>c.col===0)?.text||'').replace(/\s+/g,' ').toUpperCase());
+   const place=(label,test,before=false)=>{const at=t.rows.findIndex(row=>test((row.cells.find(c=>c.col===0)?.text||'').toUpperCase()));serial++;t.rows.splice(at<0?t.rows.length:at+(before?0:1),0,extra(label));};
+   if(!names.some(n=>/MAIN INCOMING NO\.? ?0?2/.test(n)))place('Main Incoming No. 02',n=>n.includes('BEFORE KWH'),true);
+   if(!names.some(n=>n.includes('AFTER KWH')))place('After KWH Meter',n=>n.includes('BEFORE KWH'));
+   const count=names.filter(n=>n==='UNMETERED BUSBAR').length;for(let n=count;n<2;n++)place('Unmetered Busbar',n=>n.includes('AFTER KWH'));
+  }
+  while(t.rows.length<min)append('');
+ }
+ r.visibleSourceRowsVersion=222;return r;
+}
+function preparedReport(id,block,zone){const ready=base.blockReports?.[String(block)]?.[id];return restoreSourceRows(ready?clone(ready):String(block)==='564'?sampleReport(template(id),block,zone):blankReport(template(id),block,zone));}
 function fillSheets(){const old=$('etrSheet').value;$('etrSheet').innerHTML=sheetIds($('etrBlock').value).map((id,i)=>`<option value="${id}">${i+1}. ${escape((base.blockReports?.[$('etrBlock').value]?.[id]||template(id)).name)}</option>`).join('');if(sheetIds($('etrBlock').value).includes(old))$('etrSheet').value=old;}
+function reportShape(r){const st=s=>[s?.size??null,!!s?.bold,!!s?.underline,s?.align||'left'];return[r.id,String(r.block),r.items.map(i=>i.type==='p'?['p',i.id,i.text,i.left,i.right,i.height,st(i.style)]:['table',i.id,i.columns,i.left,i.rows.map(row=>[row.height,row.cells.map(c=>[c.id,c.text,c.col,c.span,c.merge||'',c.rowspan||1,st(c.style)])])])];}
+async function resolvedReport(saved,id,block,zone){
+ if(!saved?.payload)return preparedReport(id,block,zone);
+ const r=await decryptPayload(saved.payload,secureSessionKey);
+ if(r.id!==id||String(r.block)!==String(block))throw new Error('Saved report does not match the selected block/sheet.');
+ const known=base.legacyBlankHashes?.[String(block)]?.[id];
+ if(known?.length&&base.blockReports?.[String(block)]?.[id]){
+  const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(reportShape(r))));
+  const hash=Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('');
+  if(known.includes(hash)){
+   const ready=preparedReport(id,block,zone);ready.preparedFromUntouchedBlank=true;
+   // Do not write during migration. The original encrypted draft remains intact
+   // until the user saves/edits. Any changed text, style or structure excludes it.
+   return ready;
+  }
+ }
+ return r;
+}
 async function blockReports(){
  await flush();const block=report.block,zone=report.zone,active=clone(report),result=[];
- for(const id of sheetIds(block)){if(id===active.id){result.push(active);continue;}const saved=await readReport(key(block,id));const r=saved?.payload?await decryptPayload(saved.payload,secureSessionKey):preparedReport(id,block,zone);repairForm(r);result.push(r);}
+ for(const id of sheetIds(block)){if(id===active.id){result.push(active);continue;}const saved=await readReport(key(block,id));const r=await resolvedReport(saved,id,block,zone);repairForm(r);restoreSourceRows(r);result.push(r);}
  return result;
 }
 function sampleReport(t,block,zone){const r=clone(t);r.block=String(block);r.zone=String(zone);return r;}
@@ -69,9 +112,8 @@ async function load(){
  if(!block||!sheet)return;
  loading=true;
  try{await flush();const k=key(block,sheet),saved=await readReport(k);if(serial!==loadSerial)return;
-  if(saved?.payload){report=await decryptPayload(saved.payload,secureSessionKey);hasSaved=true;}
-  else{report=preparedReport(sheet,block,$('etrZone').value);hasSaved=false;}
-  if(serial!==loadSerial)return;repairForm(report);currentKey=k;revision=savedRevision=0;selectedTable='';renderPaper();message(hasSaved?'Saved report loaded.':'New report · click a cell to type. Press Save to keep this sheet.');
+  report=await resolvedReport(saved,sheet,block,$('etrZone').value);hasSaved=!!saved?.payload&&!report.preparedFromUntouchedBlank;
+  if(serial!==loadSerial)return;repairForm(report);restoreSourceRows(report);currentKey=k;revision=savedRevision=0;selectedTable='';renderPaper();message(report.preparedFromUntouchedBlank?'Prepared data loaded for this previously untouched blank sheet. Your edited sheets are preserved. Press Save to keep this sheet.':hasSaved?'Saved report loaded.':'Prepared/new report · click a cell to type. Press Save to keep this sheet.');
  }catch(e){message('Could not load this sheet: '+e.message,true);}finally{if(serial===loadSerial)loading=false;}
 }
 const $=id=>host.querySelector('#'+id);
@@ -239,5 +281,5 @@ async function printReport(){
 controls();
 window.renderElectricalTestReport=()=>{if(!report)return load();};
 document.addEventListener('visibilitychange',()=>{if(document.hidden)flush().catch(()=>{});});
-window.ELUElectricalTestReport={wordBlob,pdfBytes,blockPdfBytes,blockReports,preparedReport,sheetIds,blankReport,sampleReport,flush,load,getReport:()=>clone(report),templateCount:base.templates.length};
+window.ELUElectricalTestReport={wordBlob,pdfBytes,blockPdfBytes,blockReports,preparedReport,resolvedReport,restoreSourceRows,reportShape,sheetIds,blankReport,sampleReport,flush,load,getReport:()=>clone(report),templateCount:base.templates.length};
 })();

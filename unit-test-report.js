@@ -118,13 +118,13 @@
   window.renderUnitTestReport=refresh;
 })();
 
-/* V220 add-on loader: installs the new view beside the existing Unit Test Report. */
+/* V222 add-on loader: installs the new view beside the existing Unit Test Report. */
 (() => {
  'use strict';
  if(document.getElementById('electricaltestreport'))return;
  const unit=document.getElementById('unittestreport'),nav=document.querySelector('.nav-item[data-view="unittestreport"]');
  if(!unit||!nav)return;
- document.title=document.title.replace(/V\d+(?=\s*$)/,'V220');
+ document.title=document.title.replace(/V\d+(?=\s*$)/,'V222');
  const button=document.createElement('button');button.type='button';button.className='nav-item';button.dataset.view='electricaltestreport';
  button.innerHTML=(nav.querySelector('svg')?.outerHTML||'')+'<span>MSB / Electrical Test Reports</span>';nav.after(button);
  const section=document.createElement('section');section.className='view';section.id='electricaltestreport';
@@ -134,8 +134,8 @@
  window.viewTitle=function(view){return view==='electricaltestreport'?['MSB / Electrical Test Reports','One block file · 10 continuous A4 sheets']:previousTitle.apply(this,arguments);};
  let ready;
  window.setView=function(view){const result=previousView.apply(this,arguments);if(view==='electricaltestreport')Promise.resolve(ready).then(()=>window.renderElectricalTestReport?.());return result;};
- const css=document.createElement('link');css.rel='stylesheet';css.href='electrical-test-report.css?v=220';document.head.append(css);
- const script=src=>new Promise((resolve,reject)=>{const s=document.createElement('script');s.src=src;s.onload=resolve;s.onerror=()=>reject(new Error('The electrical report files did not load. Upload all five V220 files, then refresh.'));document.body.append(s);});
- ready=(async()=>{await script('electrical-test-templates.js?v=220');await script('electrical-test-report.js?v=220');if(section.classList.contains('active'))await window.renderElectricalTestReport?.();})();
+ const css=document.createElement('link');css.rel='stylesheet';css.href='electrical-test-report.css?v=222';document.head.append(css);
+ const script=src=>new Promise((resolve,reject)=>{const s=document.createElement('script');s.src=src;s.onload=resolve;s.onerror=()=>reject(new Error('The electrical report files did not load. Upload all five V222 files, then refresh.'));document.body.append(s);});
+ ready=(async()=>{await script('electrical-test-templates.js?v=222');await script('electrical-test-report.js?v=222');if(section.classList.contains('active'))await window.renderElectricalTestReport?.();})();
  ready.catch(e=>{const p=document.createElement('p');p.textContent=e.message;document.getElementById('electricalTestReportHost').replaceChildren(p);});
 })();
