@@ -1,4 +1,4 @@
-/* V224: independent editable electrical forms; only encrypted report-prefixed meta records are written. */
+/* V225: independent editable electrical forms; only encrypted report-prefixed meta records are written. */
 (() => {
 'use strict';
 const host=document.getElementById('electricalTestReportHost'),base=window.ELUElectricalTemplates;
@@ -42,7 +42,7 @@ function repairForm(r){
  for(const row of i.rows)for(const c of row.cells){const oc=old.rows.flatMap(r=>r.cells).find(n=>n.id===c.id);if(!oc)continue;if(c.fixed&&!oc.text.trim())oc.text=c.text;if(c.fixed)oc.fixed=true;if(oc.text===String(r.block))oc.style.align='left';if(oc.style.size>12)oc.style.size=c.style.size||6.5;}
  }r.formatVersion=219;
 }
-function sheetIds(block){return base.blockOrder?.[String(block)]||base.templates.filter(t=>t.id!=='cp').map(t=>t.id);}
+function sheetIds(block){return (base.standardOrder||base.blockOrder?.[String(block)]||base.templates.filter(t=>t.id!=='pl-2-ga').map(t=>t.id)).slice();}
 function restoreSourceRows(r){
  if(String(r.block)==='564'||r.visibleSourceRowsVersion>=222)return r;
  const limits={'msb-1':{'t6':17,'t8':3},'msb-2':{'t5':10,'t7':String(r.block)==='566'?11:12},'pl-1':{'t11':30},'pl-2-gc':{'t11':24},'pl-2-ga':{'t11':29},'cu-s':{'t11':28},ols:{'t11':6},cp:{'t11':5}};
