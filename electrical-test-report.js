@@ -1,4 +1,4 @@
-/* V223: independent editable electrical forms; only encrypted report-prefixed meta records are written. */
+/* V224: independent editable electrical forms; only encrypted report-prefixed meta records are written. */
 (() => {
 'use strict';
 const host=document.getElementById('electricalTestReportHost'),base=window.ELUElectricalTemplates;
@@ -9,6 +9,7 @@ const uuid=()=>crypto.randomUUID(),parse=s=>new DOMParser().parseFromString(s,'a
 const children=(n,tag)=>Array.from(n.children).filter(c=>c.namespaceURI===W&&c.localName===tag);
 const xmlEl=(doc,tag,attrs={})=>{const n=doc.createElementNS(W,'w:'+tag);for(const [k,v]of Object.entries(attrs))n.setAttributeNS(W,'w:'+k,String(v));return n;};
 let report=null,currentKey='',selectedTable='',selectedRow=0,selectedColumn=0,timer=0,revision=0,savedRevision=0,saveChain=Promise.resolve(),loadSerial=0,busy=false,loading=false,hasSaved=false;
+let undoStack=[],redoStack=[],mergeStart=null;
 const key=(block,sheet)=>`electrical-test-report:v1:${block}:${sheet}`;
 const message=(s,error=false)=>{const n=host.querySelector('#etrMessage');if(n){n.textContent=s;n.classList.toggle('etr-error',error);}};
 const allCells=r=>r.items.flatMap(i=>i.type==='table'?i.rows.flatMap(row=>row.cells):[]);
@@ -96,6 +97,7 @@ async function resolvedReport(saved,id,block,zone){
  const r=await decryptPayload(saved.payload,secureSessionKey);
  if(r.id!==id||String(r.block)!==String(block))throw new Error('Saved report does not match the selected block/sheet.');
  if(String(block)==='565'&&['earthing','msb-1'].includes(id))return r;
+ if(String(block)==='565'&&/^pl-/.test(id)&&!r.boxRecovery224){restoreBoxes(r);r.boxRecovery224=true;return r;}
  if(isUnfilled565(r))return fillUnfilled565(r);
  const known=base.legacyBlankHashes?.[String(block)]?.[id];
  if(known?.length&&base.blockReports?.[String(block)]?.[id]){
@@ -136,7 +138,7 @@ async function load(){
  loading=true;
  try{await flush();const k=key(block,sheet),saved=await readReport(k);if(serial!==loadSerial)return;
   report=await resolvedReport(saved,sheet,block,$('etrZone').value);hasSaved=!!saved?.payload&&!report.preparedFromUntouchedBlank;
-  if(serial!==loadSerial)return;repairForm(report);restoreSourceRows(report);currentKey=k;revision=savedRevision=0;selectedTable='';renderPaper();message(report.preparedFromUntouchedBlank?'Prepared data loaded for this previously untouched blank sheet. Your edited sheets are preserved. Press Save to keep this sheet.':hasSaved?'Saved report loaded.':'Prepared/new report · click a cell to type. Press Save to keep this sheet.');
+  if(serial!==loadSerial)return;repairForm(report);restoreSourceRows(report);currentKey=k;revision=savedRevision=0;selectedTable='';undoStack=[];redoStack=[];mergeStart=null;renderPaper();message(report.preparedFromUntouchedBlank?'Prepared data loaded for this previously untouched blank sheet. Your edited sheets are preserved. Press Save to keep this sheet.':hasSaved?'Saved report loaded.':'Prepared/new report · click a cell to type. Press Save to keep this sheet.');
  }catch(e){message('Could not load this sheet: '+e.message,true);}finally{if(serial===loadSerial)loading=false;}
 }
 const $=id=>host.querySelector('#'+id);
@@ -144,19 +146,23 @@ function controls(){host.innerHTML=`<article class="panel etr-panel">
  <div class="etr-controls"><label>Zone<select id="etrZone">${Object.keys(ZONE_BLOCKS).map(z=>`<option value="${z}">Zone ${z}</option>`).join('')}</select></label><label>Block<select id="etrBlock"></select></label><label class="etr-sheet-label">Edit sheet<select id="etrSheet">${base.templates.map((t,i)=>`<option value="${t.id}">${i+1}. ${escape(t.name)}</option>`).join('')}</select></label>
  <button type="button" class="primary-btn" id="etrSave">Save</button><button type="button" class="secondary-btn" id="etrPrepared">Use prepared sheet</button><button type="button" class="primary-btn" id="etrWord">Download block Word</button><button type="button" class="primary-btn" id="etrPdf">Download block PDF</button><button type="button" class="secondary-btn" id="etrPrint">Print all 10 sheets</button></div>
  <p id="etrMessage" role="status" aria-live="polite">Choose a block and sheet.</p>
- <div class="etr-editbar"><label>Selected table<select id="etrTables"></select></label><label>Alignment<select id="etrAlign"><option value="left">Left</option><option value="center">Centre</option><option value="right">Right</option></select></label><label>Font size<select id="etrFont"><option value="6">6 pt</option><option value="6.5">6.5 pt</option><option value="7">7 pt</option><option value="7.5">7.5 pt</option><option value="8">8 pt</option><option value="9">9 pt</option><option value="10">10 pt</option><option value="11">11 pt</option><option value="12">12 pt</option></select></label><label>Apply to<select id="etrScope"><option value="cell">Selected cell</option><option value="row">Selected row</option><option value="table">Whole table</option></select></label><button type="button" id="etrAddRow">+ Row below</button><button type="button" id="etrAddCol">+ Column</button><button type="button" id="etrDeleteRow">Remove row</button><button type="button" id="etrDeleteCol">Remove last column</button><button type="button" id="etrDeleteTable">Remove table</button>
+ <div class="etr-editbar"><label>Selected table<select id="etrTables"></select></label><label>Alignment<select id="etrAlign"><option value="left">Left</option><option value="center">Centre</option><option value="right">Right</option></select></label><label>Font size<select id="etrFont"><option value="6">6 pt</option><option value="6.5">6.5 pt</option><option value="7">7 pt</option><option value="7.5">7.5 pt</option><option value="8">8 pt</option><option value="9">9 pt</option><option value="10">10 pt</option><option value="11">11 pt</option><option value="12">12 pt</option></select></label><label>Apply to<select id="etrScope"><option value="cell">Selected cell</option><option value="row">Selected row</option><option value="table">Whole table</option></select></label><button type="button" id="etrUndo">Undo</button><button type="button" id="etrRedo">Redo</button><button type="button" id="etrRestoreBoxes">Restore missing boxes</button><button type="button" id="etrMergeStart">1. Select first cell</button><button type="button" id="etrMergeEnd">2. Merge with selected cell</button><button type="button" id="etrSplit">Split cell</button><button type="button" id="etrAddRow">+ Row below</button><button type="button" id="etrAddCol">+ Column</button><button type="button" id="etrDeleteRow">Remove row</button><button type="button" id="etrDeleteCol">Remove last column</button><button type="button" id="etrDeleteTable">Remove table</button>
  <details><summary>+ Extra table</summary><div class="etr-add-table"><label>Rows<input id="etrNewRows" type="number" min="1" max="50" value="4"></label><label>Columns<input id="etrNewCols" type="number" min="1" max="15" value="4"></label><button type="button" id="etrAddTable">Insert after selected table</button></div></details></div>
- <p class="etr-hint">One block download contains all 10 sheets in order, one A4 page per sheet. Click any text or cell to type. Select a cell to add a row below it. Added tables print with the report.</p>
+ <p class="etr-hint">One block download contains all 10 sheets in order, one A4 page per sheet. Undo/Redo works during this sheet session. Restore missing boxes repairs earlier deletions and keeps existing readings. To merge: click first cell, press 1, click its neighbour, press 2. Added tables print with the report.</p>
  <div class="etr-workspace"><div id="etrPaper" class="etr-paper" aria-label="Editable test report"></div></div></article>`;
  $('etrZone').onchange=async()=>{try{await flush();fillBlocks();await load();}catch(e){message(e.message,true);}};
  $('etrBlock').onchange=()=>{fillSheets();return load();};$('etrSheet').onchange=load;
  $('etrSave').onclick=()=>run(async()=>{if(revision===savedRevision)revision++;await flush();message('Report saved.');});
- $('etrPrepared').onclick=()=>run(async()=>{if(!base.blockReports?.[report.block]?.[report.id])throw new Error('No prepared source data for this block.');if(!confirm('Replace ONLY this editable report sheet with the prepared source values? Saved report edits on this sheet will be replaced. Resident records, photos and statuses are untouched.'))return;report=preparedReport(report.id,report.block,report.zone);markChanged();renderPaper();await flush();message('Prepared source data loaded for this sheet.');});
+ $('etrPrepared').onclick=()=>run(async()=>{if(!base.blockReports?.[report.block]?.[report.id])throw new Error('No prepared source data for this block.');if(!confirm('Replace ONLY this editable report sheet with the prepared source values? Saved report edits on this sheet will be replaced. Resident records, photos and statuses are untouched.'))return;remember();report=preparedReport(report.id,report.block,report.zone);markChanged();renderPaper();await flush();message('Prepared source data loaded for this sheet.');});
  $('etrWord').onclick=()=>run(()=>downloadWord());$('etrPdf').onclick=()=>run(()=>downloadPdf());$('etrPrint').onclick=()=>run(()=>printReport());
  $('etrAlign').onchange=()=>formatSelection('align',$('etrAlign').value);$('etrFont').onchange=()=>formatSelection('size',Number($('etrFont').value));
  $('etrTables').onchange=()=>{selectedTable=$('etrTables').value;selectedRow=0;selectedColumn=0;highlight();};
+ $('etrUndo').onclick=()=>historyMove(false);$('etrRedo').onclick=()=>historyMove(true);
+ $('etrRestoreBoxes').onclick=()=>editBoxes('restore');$('etrMergeStart').onclick=()=>{mergeStart={table:selectedTable,row:selectedRow,col:selectedColumn};message('First cell selected. Click its neighbour, then press 2. Merge with selected cell.');};$('etrMergeEnd').onclick=()=>editBoxes('merge');$('etrSplit').onclick=()=>editBoxes('split');
  $('etrAddRow').onclick=()=>changeStructure('row');$('etrAddCol').onclick=()=>changeStructure('column');$('etrDeleteRow').onclick=()=>changeStructure('removeRow');$('etrDeleteCol').onclick=()=>changeStructure('removeColumn');$('etrDeleteTable').onclick=()=>changeStructure('removeTable');$('etrAddTable').onclick=()=>changeStructure('table');
  $('etrPaper').addEventListener('focusin',e=>{const t=e.target.closest('[data-table]');if(t){selectedTable=t.dataset.table;selectedRow=Number(e.target.dataset.row||0);selectedColumn=Number(e.target.dataset.col||0);$('etrTables').value=selectedTable;const c=report?.items.find(t=>t.id===selectedTable)?.rows[selectedRow]?.cells.find(c=>c.col===selectedColumn);if(c){$('etrAlign').value=c.style.align||'left';$('etrFont').value=String(c.style.size||6.5);}highlight();}});
+ $('etrPaper').addEventListener('beforeinput',()=>{if(report&&!loading)remember();});
+ $('etrPaper').addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&['z','y'].includes(e.key.toLowerCase())){e.preventDefault();historyMove(e.key.toLowerCase()==='y'||e.shiftKey);}});
  $('etrPaper').addEventListener('input',e=>{const el=e.target.closest('[data-edit]');if(!el||!report)return;const txt=el.innerText.replace(/\r/g,'');
   if(el.dataset.type==='p')report.items.find(i=>i.id===el.dataset.edit).text=txt;
   else{const t=report.items.find(i=>i.id===el.dataset.table),c=t?.rows[Number(el.dataset.row)]?.cells.find(c=>c.id===el.dataset.edit);if(c)c.text=txt;}
@@ -189,13 +195,13 @@ function highlight(){host.querySelectorAll('.etr-table').forEach(t=>t.classList.
 
 function formatSelection(property,value){
  const t=report?.items.find(t=>t.id===selectedTable);if(!t)return;
- const scope=$('etrScope').value;
+ remember();const scope=$('etrScope').value;
  t.rows.forEach((row,ri)=>row.cells.forEach(c=>{if(scope==='table'||(ri===selectedRow&&(scope==='row'||c.col===selectedColumn)))c.style[property]=value;}));
  markChanged();renderPaper();
 }
 function freshCell(col,text='',span=1){return{id:'cell-'+uuid(),text,original:'',xml:'',col,span,merge:'',rowspan:1,style:{size:6.5,align:col===0?'left':'center'},borders:{}};}
 function changeStructure(action){try{
- if(!report||loading)return;const t=report.items.find(i=>i.id===selectedTable),index=report.items.indexOf(t);
+ if(!report||loading)return;const before=clone(report);const t=report.items.find(i=>i.id===selectedTable),index=report.items.indexOf(t);
  if(action==='table'){
   const nr=Number($('etrNewRows').value),nc=Number($('etrNewCols').value);if(!Number.isInteger(nr)||nr<1||nr>50||!Number.isInteger(nc)||nc<1||nc>15)throw new Error('Choose 1–50 rows and 1–15 columns.');
   const nt={type:'table',id:'table-'+uuid(),columns:Array(nc).fill(527/nc),left:34,borders:Object.fromEntries(['top','left','bottom','right','insideH','insideV'].map(s=>[s,{val:'single',color:'000000',size:.5}])),xmlProps:'',rows:Array.from({length:nr},(_,ri)=>({height:20,xmlProps:'',cells:Array.from({length:nc},(_,ci)=>freshCell(ci))}))};
@@ -223,7 +229,46 @@ function changeStructure(action){try{
   }
   if(action==='removeTable'){if(!confirm('Remove the selected table from this report?'))return;report.items.splice(index,1);selectedTable='';}
  }
- markChanged();renderPaper();
+ if(JSON.stringify(before)===JSON.stringify(report))return;remember(before);markChanged();renderPaper();
+ }catch(e){message(e.message,true);}}
+
+function remember(snapshot=report){undoStack.push(clone(snapshot));if(undoStack.length>80)undoStack.shift();redoStack=[];}
+function historyMove(redo){if(!report||loading)return;const from=redo?redoStack:undoStack,to=redo?undoStack:redoStack;if(!from.length){message('No '+(redo?'redo':'undo')+' available in this sheet session. Use Restore missing boxes for earlier deletions.');return;}to.push(clone(report));report=from.pop();mergeStart=null;markChanged();renderPaper();}
+function restoreBoxes(r,tableId){
+ const source=preparedReport(r.id,r.block,r.zone);let restored=0;
+ for(const original of source.items.filter(i=>i.type==='table'&&(!tableId||i.id===tableId))){
+  const current=r.items.find(i=>i.id===original.id);
+  if(!current){const sourceIndex=source.items.indexOf(original),next=source.items.slice(sourceIndex+1).find(i=>r.items.some(x=>x.id===i.id)),at=next?r.items.findIndex(x=>x.id===next.id):r.items.length;r.items.splice(at,0,clone(original));restored++;continue;}
+  const existing=new Map(current.rows.flatMap(row=>row.cells).map(c=>[c.id,c]));
+  const originalIds=new Set(original.rows.flatMap(row=>row.cells).map(c=>c.id));
+  const extras=current.rows.filter(row=>row.cells.every(c=>!originalIds.has(c.id)));
+  const rebuilt=clone(original);rebuilt.rows.forEach(row=>row.cells.forEach(c=>{const saved=existing.get(c.id);if(saved){c.text=saved.text;c.style=clone(saved.style);}else restored++;}));
+  rebuilt.rows.push(...clone(extras));Object.assign(current,rebuilt);
+ }
+ return restored;
+}
+function editBoxes(action){try{
+ if(!report||loading)return;const before=clone(report),t=report.items.find(i=>i.id===selectedTable),row=t?.rows[selectedRow],c=row?.cells.find(c=>c.col===selectedColumn);
+ if(action==='restore'){restoreBoxes(report);report.boxRecovery224=true;}
+ else{
+  if(!c||c.merge==='continue')throw Error('Click a visible cell first.');
+  if(action==='split'){
+   if((c.rowspan||1)>1)throw Error('Select a horizontally merged cell to split. Undo reverses a vertical merge.');
+   if(c.span<=1)throw Error('This cell is already a single box.');
+   const end=c.col+c.span;c.span=1;c.xml='';c.merge='';for(let col=c.col+1;col<end;col++)row.cells.push(Object.assign(freshCell(col),{style:clone(c.style),borders:clone(c.borders||{})}));row.cells.sort((a,b)=>a.col-b.col);
+  }else{
+   if(!mergeStart||mergeStart.table!==t.id)throw Error('Select the first cell with button 1, then click its neighbour.');
+   const a=t.rows[mergeStart.row]?.cells.find(x=>x.col===mergeStart.col),ar=mergeStart.row,br=selectedRow;
+   if(!a||a===c||a.merge||c.merge||(a.rowspan||1)>1||(c.rowspan||1)>1)throw Error('Choose two adjacent cells without an existing vertical merge.');
+   if(ar===br&&(a.col+a.span===c.col||c.col+c.span===a.col)){
+    const left=a.col<c.col?a:c,right=left===a?c:a;left.text=[left.text,right.text].filter(Boolean).join('\n');left.span+=right.span;left.xml='';row.cells.splice(row.cells.indexOf(right),1);selectedColumn=left.col;
+   }else if(Math.abs(ar-br)===1&&a.col===c.col&&a.span===c.span){
+    const top=ar<br?a:c,bottom=top===a?c:a;top.text=[top.text,bottom.text].filter(Boolean).join('\n');top.merge='restart';top.rowspan=2;bottom.text='';bottom.merge='continue';bottom.rowspan=1;selectedRow=Math.min(ar,br);
+   }else throw Error('Cells must share an edge and have matching height or width.');
+   mergeStart=null;
+  }
+ }
+ remember(before);markChanged();renderPaper();
  }catch(e){message(e.message,true);}}
 function replaceParagraphText(node,text){
  const p=node,pr=children(p,'pPr')[0],firstRun=elements(p,'r')[0],rp=firstRun&&children(firstRun,'rPr')[0];
@@ -304,5 +349,5 @@ async function printReport(){
 controls();
 window.renderElectricalTestReport=()=>{if(!report)return load();};
 document.addEventListener('visibilitychange',()=>{if(document.hidden)flush().catch(()=>{});});
-window.ELUElectricalTestReport={wordBlob,pdfBytes,blockPdfBytes,blockReports,preparedReport,resolvedReport,isUnfilled565,restoreSourceRows,reportShape,sheetIds,blankReport,sampleReport,flush,load,getReport:()=>clone(report),templateCount:base.templates.length};
+window.ELUElectricalTestReport={wordBlob,pdfBytes,blockPdfBytes,blockReports,preparedReport,resolvedReport,restoreBoxes,isUnfilled565,restoreSourceRows,reportShape,sheetIds,blankReport,sampleReport,flush,load,getReport:()=>clone(report),templateCount:base.templates.length};
 })();
