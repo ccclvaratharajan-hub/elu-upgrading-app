@@ -1,4 +1,4 @@
-/* V222: independent editable electrical forms; only encrypted report-prefixed meta records are written. */
+/* V223: independent editable electrical forms; only encrypted report-prefixed meta records are written. */
 (() => {
 'use strict';
 const host=document.getElementById('electricalTestReportHost'),base=window.ELUElectricalTemplates;
@@ -70,10 +70,33 @@ function restoreSourceRows(r){
 function preparedReport(id,block,zone){const ready=base.blockReports?.[String(block)]?.[id];return restoreSourceRows(ready?clone(ready):String(block)==='564'?sampleReport(template(id),block,zone):blankReport(template(id),block,zone));}
 function fillSheets(){const old=$('etrSheet').value;$('etrSheet').innerHTML=sheetIds($('etrBlock').value).map((id,i)=>`<option value="${id}">${i+1}. ${escape((base.blockReports?.[$('etrBlock').value]?.[id]||template(id)).name)}</option>`).join('');if(sheetIds($('etrBlock').value).includes(old))$('etrSheet').value=old;}
 function reportShape(r){const st=s=>[s?.size??null,!!s?.bold,!!s?.underline,s?.align||'left'];return[r.id,String(r.block),r.items.map(i=>i.type==='p'?['p',i.id,i.text,i.left,i.right,i.height,st(i.style)]:['table',i.id,i.columns,i.left,i.rows.map(row=>[row.height,row.cells.map(c=>[c.id,c.text,c.col,c.span,c.merge||'',c.rowspan||1,st(c.style)])])])];}
+function isUnfilled565(r){
+ if(String(r.block)!=='565'||['earthing','msb-1'].includes(r.id)||r.seedVersion)return false;
+ const refs=base.blank565Values?.[r.id];if(!refs)return false;
+ const norm=s=>String(s??'').replace(/\s+/g,' ').trim();
+ for(const item of r.items){
+  if(item.type==='p'){if(!(refs.texts['p:'+item.id]||['']).includes(norm(item.text)))return false;continue;}
+  if(!refs.tables.includes(item.id))return false;
+  for(const row of item.rows)for(const c of row.cells){const known=refs.texts['c:'+c.id];if(known){if(!known.includes(norm(c.text)))return false;}else if(norm(c.text)||!c.id.includes('-visible222-'))return false;}
+ }
+ return true;
+}
+function fillUnfilled565(r){
+ const ready=preparedReport(r.id,'565',r.zone);ready.preparedFromUntouchedBlank=true;
+ // Keep existing cell formatting and user-added empty ways. Only blank report
+ // content adopts the source data; filled Earthing/MSB1 are excluded above.
+ for(const t of ready.items.filter(i=>i.type==='table')){
+  const old=r.items.find(i=>i.id===t.id);if(!old)continue;
+  t.rows.forEach((row,ri)=>row.cells.forEach(c=>{const oldc=old.rows[ri]?.cells.find(n=>n.col===c.col);if(oldc)c.style=clone(oldc.style);}));
+ }
+ ready.blankRecoveryVersion=223;return ready;
+}
 async function resolvedReport(saved,id,block,zone){
  if(!saved?.payload)return preparedReport(id,block,zone);
  const r=await decryptPayload(saved.payload,secureSessionKey);
  if(r.id!==id||String(r.block)!==String(block))throw new Error('Saved report does not match the selected block/sheet.');
+ if(String(block)==='565'&&['earthing','msb-1'].includes(id))return r;
+ if(isUnfilled565(r))return fillUnfilled565(r);
  const known=base.legacyBlankHashes?.[String(block)]?.[id];
  if(known?.length&&base.blockReports?.[String(block)]?.[id]){
   const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(reportShape(r))));
@@ -281,5 +304,5 @@ async function printReport(){
 controls();
 window.renderElectricalTestReport=()=>{if(!report)return load();};
 document.addEventListener('visibilitychange',()=>{if(document.hidden)flush().catch(()=>{});});
-window.ELUElectricalTestReport={wordBlob,pdfBytes,blockPdfBytes,blockReports,preparedReport,resolvedReport,restoreSourceRows,reportShape,sheetIds,blankReport,sampleReport,flush,load,getReport:()=>clone(report),templateCount:base.templates.length};
+window.ELUElectricalTestReport={wordBlob,pdfBytes,blockPdfBytes,blockReports,preparedReport,resolvedReport,isUnfilled565,restoreSourceRows,reportShape,sheetIds,blankReport,sampleReport,flush,load,getReport:()=>clone(report),templateCount:base.templates.length};
 })();
