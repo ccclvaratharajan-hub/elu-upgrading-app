@@ -219,22 +219,70 @@
     }
     return pages
   }
-  const witnessHtml=()=>['Contractor (M/s Shin Khai Construction Pte Ltd)','Consultant'].map(label=>`<div class="witness"><b>Witness by ${label}</b><div class="signatures"><span>___________________<br>Name / Designation</span><span>___________________<br>Signature</span><span>____________<br>Date</span></div></div>`).join('');
+  async function buildNREvidencePDF(rows){
+    if(!window.PDFLib)throw new Error('PDF library unavailable. Refresh the app and try again.');
+    const {PDFDocument,StandardFonts,rgb}=window.PDFLib;
+    const pdf=await PDFDocument.create();
+    const regular=await pdf.embedFont(StandardFonts.Helvetica),bold=await pdf.embedFont(StandardFonts.HelveticaBold);
+    const mm=72/25.4,W=210*mm,H=297*mm,left=13*mm,width=W-2*left,ink=rgb(.12,.18,.22),lineColor=rgb(.30,.36,.38);
+    const imageCache=new Map();
+    pdf.setTitle('NR Visit Evidence');pdf.setCreator('ELU NR Visit Evidence');
+    for(const group of reportPages(rows)){
+      const page=pdf.addPage([W,H]);let top=10*mm;
+      const line=(x1,y1,x2,y2,thickness=.55)=>page.drawLine({start:{x:x1,y:H-y1},end:{x:x2,y:H-y2},color:lineColor,thickness});
+      const text=(value,x,y,size=7.5,font=regular,color=ink)=>page.drawText(String(value),{x,y:H-y-size,font,size,color});
+      const center=(value,x,w,y,size=7.5,font=regular,color=ink)=>text(value,x+(w-font.widthOfTextAtSize(String(value),size))/2,y,size,font,color);
+      page.drawRectangle({x:left,y:H-top-20,width,height:20,borderWidth:.55,borderColor:lineColor});
+      center('Non Responsive Unit',left,width,top+4,12,bold,rgb(.84,.12,.15));top+=20;
+      page.drawRectangle({x:left,y:H-top-14,width,height:14,borderWidth:.55,borderColor:lineColor});
+      center(`Blk ${group[0].u.block} · ${reportAddress(group[0].u.zone)}`,left,width,top+3,7.5,bold);top+=14;
+      const unitWidth=width*.22,photoWidth=(width-unitWidth)/3,labelHeight=12,imageHeight=35*mm,captionHeight=11*mm,rowHeight=labelHeight+imageHeight+captionHeight;
+      for(const {u,r,p} of group){
+        page.drawRectangle({x:left,y:H-top-rowHeight,width,height:rowHeight,borderWidth:.55,borderColor:lineColor});
+        // Center the unit number across both dimensions of its full-height cell.
+        center(unitDisplay(u.floor,u.unit),left,unitWidth,top+(rowHeight-10)/2,10,bold);
+        for(let j=0;j<TYPES.length;j++){
+          const x=left+unitWidth+j*photoWidth,[kind]=TYPES[j],visit=r.visits?.[kind];
+          line(x,top,x,top+rowHeight);line(x,top+labelHeight,x+photoWidth,top+labelHeight);line(x,top+labelHeight+imageHeight,x+photoWidth,top+labelHeight+imageHeight);
+          center(['First Visit','Second Visit','Weekend Visit'][j],x,photoWidth,top+3,7,bold);
+          let image=imageCache.get(p[j].blob);
+          if(!image){
+            const converted=await excelImage(p[j].blob),bytes=await converted.blob.arrayBuffer();
+            image=converted.blob.type==='image/png'?await pdf.embedPng(bytes):await pdf.embedJpg(bytes);
+            imageCache.set(p[j].blob,image);
+          }
+          const scale=Math.min((photoWidth-2)/image.width,imageHeight/image.height),iw=image.width*scale,ih=image.height*scale;
+          page.drawImage(image,{x:x+(photoWidth-iw)/2,y:H-(top+labelHeight+(imageHeight+ih)/2),width:iw,height:ih});
+          const captionTop=top+labelHeight+imageHeight+3;
+          center('Visited on',x,photoWidth,captionTop,6.8);
+          if(visit?.date&&visit?.time){center(reportDate(visit.date),x,photoWidth,captionTop+8,6.8);center(reportTime(visit.time),x,photoWidth,captionTop+16,6.8)}
+          else center('Date / time on photo',x,photoWidth,captionTop+9,6.8);
+        }
+        top+=rowHeight;line(left,top,left+width,top,1.2);
+      }
+      top+=6;
+      for(const label of ['Contractor (M/s Shin Khai Construction Pte Ltd)','Consultant']){
+        text(`Witness by ${label}`,left,top,7.5,bold);top+=22;
+        const columns=[{x:left,w:width*.5,label:'Name / Designation',alignLeft:true},{x:left+width*.5,w:width*.3,label:'Signature'},{x:left+width*.8,w:width*.2,label:'Date'}];
+        for(const c of columns){const length=c.label==='Date'?45:72,x=c.alignLeft?c.x:c.x+(c.w-length)/2;line(x,top,x+length,top,.4);if(c.alignLeft)text(c.label,c.x,top+3,7);else center(c.label,c.x,c.w,top+3,7)}
+        top+=19;
+      }
+    }
+    return pdf.save();
+  }
+  document.getElementById('nrEvidencePrint').textContent='Print / PDF';
   document.getElementById('nrEvidencePrint').addEventListener('click',async()=>{
-    const tab=window.open('','_blank','width=1000,height=900');if(!tab){toast('Allow pop-ups to print the NR report');return}
+    const tab=window.open('','_blank','width=1000,height=900');if(!tab){toast('Allow pop-ups to open the NR PDF');return}
     try{
+      tab.document.title='Preparing NR PDF';tab.document.body.textContent='Preparing NR evidence PDF…';
       const rows=(await reportRows()).filter(({p})=>p.every(photo=>photo?.blob instanceof Blob));
       if(!rows.length){tab.close();toast('No unit has all three saved visit photos in this zone / block');return}
-      const urls=[],pages=[];
-      for(const group of reportPages(rows)){
-        const records=group.map(({u,r,p})=>{
-          const cards=`<div class="visit-row"><div class="unit">${esc(unitDisplay(u.floor,u.unit))}</div>${TYPES.map(([kind],j)=>{const url=URL.createObjectURL(p[j].blob),v=r.visits?.[kind];urls.push(url);return `<div class="photo"><b>${['First Visit','Second Visit','Weekend Visit'][j]}</b><img src="${url}"><small>Visited on<br>${v?.date&&v?.time?`${esc(reportDate(v.date))}<br>${esc(reportTime(v.time))}`:'Date / time on photo'}</small></div>`}).join('')}</div>`;
-          return `<div class="record"><div class="visit-table">${cards}</div></div>`
-        }).join('');
-        pages.push(`<section class="page"><h1>Non Responsive Unit</h1><h2>Blk ${group[0].u.block} · ${esc(reportAddress(group[0].u.zone))}</h2>${records}<div class="page-witness">${witnessHtml()}</div></section>`)
-      }
-      tab.document.open();tab.document.write(`<!doctype html><html><head><title>NR Visit Evidence · Zone ${zoneEl.value}</title><style>@page{size:A4 portrait;margin:10mm 13mm}*{box-sizing:border-box}body{font:10px Arial;margin:0;color:#1e2e39}.page{break-after:page;page-break-after:always}.page:last-child{break-after:auto;page-break-after:auto}.record{break-inside:avoid;page-break-inside:avoid;margin-bottom:2mm;border-bottom:2px solid #4d5b61}h1{text-align:center;color:#d64248;font-size:16px;margin:0;border:1px solid #4d5b61;padding:4px}h2{text-align:center;font-size:10px;border:1px solid #4d5b61;border-top:0;margin:0;padding:4px}.visit-row{display:grid;grid-template-columns:22% repeat(3,1fr);border-left:1px solid #4d5b61;border-bottom:1px solid #4d5b61}.visit-row>*{border-right:1px solid #4d5b61}.unit{padding:5px;text-align:center;font-weight:bold;font-size:13px}.photo{text-align:center;min-width:0}.photo b{display:block;border-bottom:1px solid #4d5b61;padding:3px;font-size:9px}.photo img{display:block;width:100%;height:35mm;object-fit:contain}.photo small{display:block;border-top:1px solid #4d5b61;padding:3px;line-height:1.15;font-size:9px;min-height:11mm}.page-witness{margin-top:2mm;break-inside:avoid;page-break-inside:avoid}.witness{margin-top:2mm;font-size:10px}.signatures{display:grid;grid-template-columns:50% 30% 20%;text-align:center}.signatures span:first-child{text-align:left}.witness span{display:inline-block;margin-top:2mm;font-size:9px;white-space:nowrap;line-height:1.4}@media print{button{display:none}}</style></head><body>${pages.join('')}<script>onload=()=>setTimeout(()=>print(),500)<\/script></body></html>`);tab.document.close();setTimeout(()=>urls.forEach(URL.revokeObjectURL),300000)
-    }catch(error){tab.close();console.error(error);toast('NR print could not be prepared')}
+      const bytes=await buildNREvidencePDF(rows),url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));
+      tab.location.replace(url);
+      // PDF viewer printing uses the PDF page itself, without HTML browser headers / footers.
+      const timer=setInterval(()=>{if(tab.closed){clearInterval(timer);URL.revokeObjectURL(url)}},1000);
+      setTimeout(()=>{clearInterval(timer);URL.revokeObjectURL(url)},30*60*1000);
+    }catch(error){tab.close();console.error(error);toast('NR PDF could not be prepared. '+error.message)}
   });
   document.getElementById('nrEvidenceExcel').addEventListener('click',async()=>{
     const rows=(await reportRows()).filter(({p})=>p.every(photo=>photo?.blob instanceof Blob));if(!rows.length){toast('No unit has all three saved visit photos in this zone / block');return}

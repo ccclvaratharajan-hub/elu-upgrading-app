@@ -1,7 +1,7 @@
-ELU NR photo import update
-1. Upload nr-evidence.js and sw.js to the existing GitHub repository root and commit.
-2. After GitHub Pages finishes, refresh ELU. Open NR Visit Evidence.
-3. Click Import NR photos ZIP and choose NR_Photos_Zone2_Blk544-550.zip.
-4. Zone 2, blocks 546 / 547 / 550 contain 6 units, 18 original photos.
-Existing photos and manual statuses are preserved. No backup import is used.
-Keep the photo ZIP for the in-app importer; it is not an app code upload.
+ELU V227 - NR evidence print correction, all six zones
+
+Upload nr-evidence.js and sw.js to the existing GitHub repository root and commit. Wait for GitHub Pages to finish, then refresh the ELU app.
+
+NR Visit Evidence > Print / PDF opens a direct A4 PDF. Use the PDF viewer Print button. Unit numbers are centered horizontally and vertically. Browser about:blank headers/footers are absent from this PDF.
+
+Existing photos, NR ZIP importer, Excel export and all resident/manual status records are retained. No photo re-import is required.
