@@ -286,3 +286,75 @@
     downloadBlob(`ELU_NR_Evidence_Zone${zoneEl.value}_${isoTodaySG()}.xlsx`,blob);toast('Zone NR Excel downloaded')
   });
 })();
+
+// Additive NR visit-photo packages. No resident records or status decisions are imported.
+(function(root){
+  'use strict';
+  const KINDS=['day','night','weekend'];
+  async function prepare(file,zipApi,resolveUnit){
+    if(file.size>60*1024*1024)throw new Error('NR photo ZIP must be under 60 MB.');
+    const zip=await zipApi.loadAsync(await file.arrayBuffer());
+    const mf=zip.file('nr-photos.json');
+    if(!mf)throw new Error('Choose an NR photos package, not an app update ZIP.');
+    const manifest=JSON.parse(await mf.async('string'));
+    if(manifest.schema!=='elu-nr-photo-package'||manifest.version!==1||!Array.isArray(manifest.visits)||!manifest.visits.length||manifest.visits.length>200)throw new Error('Invalid NR photos manifest.');
+    const seen=new Set(),items=[];let total=0;
+    for(const entry of manifest.visits){
+      const key=entry.unitKey,kind=entry.kind,id=`${key}|${kind}`;
+      if(typeof key!=='string'||!/^\d{3}-\d{1,2}-\d{1,3}$/.test(key)||!resolveUnit(key))throw new Error(`Unknown unit: ${key}`);
+      if(!KINDS.includes(kind)||seen.has(id))throw new Error(`Duplicate or invalid visit slot: ${id}`);
+      if(typeof entry.file!=='string'||!/^photos\/[A-Za-z0-9_.-]+$/.test(entry.file)||!Number.isInteger(entry.bytes)||entry.bytes<=0||entry.bytes>12*1024*1024||!/^\w{64}$/.test(entry.sha256||''))throw new Error('Invalid photo entry.');
+      total+=entry.bytes;if(total>100*1024*1024)throw new Error('Too many photo bytes.');
+      const source=zip.file(entry.file);if(!source)throw new Error(`Missing photo: ${entry.file}`);
+      const bytes=await source.async('uint8array');
+      if(bytes.length!==entry.bytes)throw new Error(`Photo size mismatch: ${entry.file}`);
+      const hash=[...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(n=>n.toString(16).padStart(2,'0')).join('');
+      if(hash!==entry.sha256)throw new Error(`Photo checksum mismatch: ${entry.file}`);
+      let mime='';
+      if(bytes[0]===255&&bytes[1]===216&&bytes[2]===255)mime='image/jpeg';
+      else if([137,80,78,71,13,10,26,10].every((v,i)=>bytes[i]===v))mime='image/png';
+      else if(String.fromCharCode(...bytes.slice(0,4))==='RIFF'&&String.fromCharCode(...bytes.slice(8,12))==='WEBP')mime='image/webp';
+      if(!mime)throw new Error(`Unsupported photo: ${entry.file}`);
+      seen.add(id);items.push({id,unitKey:key,kind,blob:new Blob([bytes],{type:mime}),name:entry.file.split('/').pop(),sourceHash:hash});
+    }
+    return items;
+  }
+  async function importPrepared(items,adapter){
+    let added=0,skipped=0,error=null;
+    for(const item of items){
+      try{
+        // Re-read immediately before each save; existing photos are never replaced.
+        if((await adapter.list()).some(p=>p.id===item.id)){skipped++;continue}
+        await adapter.put({...item,savedAt:new Date().toISOString()});added++;
+        if(!adapter.getRecord(item.unitKey))adapter.setRecord(item.unitKey,{visits:{},reviewed:false,finalNote:'',updatedAt:new Date().toISOString()});
+        await adapter.persist();
+        adapter.onProgress?.(added,skipped,items.length);
+      }catch(e){error=e;break}
+    }
+    return {added,skipped,error};
+  }
+  root.ELUNRPhotoPackage={prepare,importPrepared};
+  if(typeof document==='undefined')return;
+  const anchor=document.getElementById('nrEvidencePrint');if(!anchor)return;
+  const label=document.createElement('label');label.className='ghost-btn';label.textContent='Import NR photos ZIP';label.style.cursor='pointer';
+  const input=document.createElement('input');input.type='file';input.accept='.zip,application/zip';input.hidden=true;label.append(input);anchor.before(label);
+  const status=document.createElement('p');status.className='nr-evidence-saved';status.setAttribute('aria-live','polite');anchor.closest('.nr-evidence-panel').append(status);
+  let busy=false;
+  input.addEventListener('change',async()=>{
+    const file=input.files?.[0];if(!file||busy)return;busy=true;input.disabled=true;
+    try{
+      status.textContent='Checking NR photo package…';
+      const items=await prepare(file,JSZip,getUnit);
+      const result=await importPrepared(items,{
+        list:()=>photoDbAll('nrVisitPhotos'),put:p=>photoDbPut('nrVisitPhotos',p),
+        getRecord:key=>state.nrEvidence?.[key],setRecord:(key,value)=>{state.nrEvidence=state.nrEvidence||{};state.nrEvidence[key]=value},
+        persist:async()=>{persist();if(typeof securePersistChain!=='undefined')await securePersistChain},
+        onProgress:(added,skipped,total)=>{status.textContent=`Adding NR photos: ${added} added · ${skipped} already saved · ${total} in package.`}
+      });
+      const first=getUnit(items[0].unitKey);document.getElementById('nrEvidenceZone').value=String(first.zone);document.getElementById('nrEvidenceBlock').value='all';
+      await root.renderNREvidence?.(items[0].unitKey);
+      status.textContent=`${result.added} photos added · ${result.skipped} existing photos kept. ${result.error?'Stopped: '+result.error.message+' Retry this ZIP to continue.':'Open a unit to check its photos. Visit dates / times remain visible on the photos.'}`;
+    }catch(e){console.error(e);status.textContent=`NR photo import: ${e.message}`}
+    finally{busy=false;input.disabled=false;input.value=''}
+  });
+})(typeof window==='undefined'?globalThis:window);
