@@ -121,21 +121,44 @@
         }
       } else {
         const groups = window.ELUFlatTypes?.formEGroups(rows) || [{type:'Residential Units', units:rows}];
-        for (const group of groups) {
-          const lines = [];
-          for (const floor of [...new Set(group.units.map(u => Number(u.floor)))]) {
-            const list = group.units.filter(u => Number(u.floor) === floor).map(u => u.unit);
-            for (let start = 0; start < list.length; start += 12) lines.push(`#${String(floor).padStart(2, '0')} - ${list.slice(start, start + 12).join(', ')}`);
+        const hasMixed = groups.some(g => g.type === '4-ROOM') && groups.some(g => g.type === '5-ROOM');
+        const batches = hasMixed ? [groups.filter(g => ['4-ROOM','5-ROOM'].includes(g.type)), ...groups.filter(g => !['4-ROOM','5-ROOM'].includes(g.type)).map(g => [g])] : groups.map(g => [g]);
+        const measure = await pdf.embedFont(PDFLib.StandardFonts.Helvetica);
+        function unitLines(list, width, size, compact) {
+          const lines = [], separator = compact ? ',' : ', ';
+          for (const floor of [...new Set(list.map(u => Number(u.floor)))]) {
+            const prefix = `#${String(floor).padStart(2, '0')} - `;
+            let line = prefix;
+            for (const unit of list.filter(u => Number(u.floor) === floor).map(u => u.unit)) {
+              const next = line + (line === prefix ? '' : separator) + unit;
+              if (line !== prefix && measure.widthOfTextAtSize(next, size) > width) { lines.push(line); line = prefix + unit; }
+              else line = next;
+            }
+            if (line !== prefix) lines.push(line);
           }
-          const pages = Math.max(1, Math.ceil(lines.length / 12));
+          return lines;
+        }
+        for (const batch of batches) {
+          const paired = batch.length === 2;
+          const columns = batch.map(group => {
+            const left = group.type === '4-ROOM';
+            const x = paired ? (left ? 226.01 : 360.5) : 226.01, width = paired ? (left ? 126 : 151) : 283;
+            let size = 7.2, lines = unitLines(group.units, width, size, paired);
+            while (paired && lines.length > 13 && size > 6.4) { size = Math.round((size - .2) * 10) / 10; lines = unitLines(group.units, width, size, true); }
+            return {group, x, size, lines};
+          });
+          const capacity = paired ? 13 : 12, pages = Math.max(1, ...columns.map(c => Math.ceil(c.lines.length / capacity)));
           for (let n = 0; n < pages; n++) {
             const [p] = await pdf.copyPages(template, [0]); pdf.addPage(p);
             text(p, String(block), 171, 182.78, 8.04, 'F1'); text(p, street.toUpperCase(), 358, 182.78, 8.04, 'F1');
             text(p, '510' + block, 358.63, 204.86, 8.04, 'F1'); text(p, date(), 182, 204.86, 8.04, 'F1', true);
             text(p, $('certApp').value, 460, 84.72, 8.04, 'F1', true);
-            const flatLabel = group.type.replace(/^([45])-ROOM$/, '$1 ROOM FLATS');
-            text(p, `${flatLabel} / (${group.units.length} Opt-In)`, 270, 230.06, 8.04, 'F1');
-            lines.slice(n * 12, n * 12 + 12).forEach((line, i) => text(p, line, 226.01, 520.27 + i * 8.88, 7.2, 'F1'));
+            for (const column of columns) {
+              const {group, x, size} = column, flatLabel = group.type.replace(/^([45])-ROOM$/, '$1 ROOM FLATS');
+              text(p, `${flatLabel} / (${group.units.length} Opt-In)`, paired ? x + 4 : 270, 230.06, 8.04, 'F1');
+              const shown = column.lines.slice(n * capacity, (n + 1) * capacity), step = Math.min(8.88, 101 / Math.max(1, shown.length - 1));
+              shown.forEach((line, i) => text(p, line, x, 520.27 + i * step, size, 'F1'));
+            }
           }
         }
       }

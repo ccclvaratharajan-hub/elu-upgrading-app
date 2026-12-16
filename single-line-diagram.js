@@ -27,7 +27,7 @@
       .sort((a, b) => Number(a.floor) - Number(b.floor) || Number(a.unit) - Number(b.unit));
     return {withUpgrade: all.filter(u => u.status === 'A'), withoutUpgrade: all.filter(u => u.status !== 'A')};
   }
-  function groupRows(units) {
+  function groupRows(units, perRow = 6) {
     const groups = [];
     for (const u of units) {
       const floor = Number(u.floor), type = window.ELUFlatTypes?.unitType(u) || '';
@@ -36,8 +36,8 @@
       g.units.push(Number(u.unit));
     }
     const rows = [];
-    for (const g of groups) for (let i = 0; i < g.units.length; i += 6) {
-      rows.push({text: `#${String(g.floor).padStart(2, '0')} - ${g.units.slice(i, i + 6).join(', ')}`, type: g.type});
+    for (const g of groups) for (let i = 0; i < g.units.length; i += perRow) {
+      rows.push({text: `#${String(g.floor).padStart(2, '0')} - ${g.units.slice(i, i + perRow).join(', ')}`, type: g.type});
     }
     return rows;
   }
@@ -102,8 +102,12 @@
         page.drawLine({start: {x: x1, y: page.getHeight() - y1}, end: {x: x2, y: page.getHeight() - y2}, thickness: .6, color: ink});
       }
       for (const [index, units] of [[0, data.withUpgrade], [1, data.withoutUpgrade]]) {
-        const rows = groupRows(units), top = index ? 458 : 366, rowHeight = 17;
-        const capacity = Math.floor((792 - top - 28 - 22) / rowHeight), chunks = Math.max(1, Math.ceil(rows.length / capacity));
+        const top = index ? 458 : 366, available = 792 - top - 28 - 22;
+        let rows = groupRows(units);
+        if (rows.length * 13 > available) rows = groupRows(units, 12);
+        const rowHeight = Math.min(17, available / Math.max(1, rows.length));
+        const rowFont = Math.min(8.8, rowHeight - 2.5), rowInset = Math.max(1, (rowHeight - rowFont) / 2);
+        const capacity = Math.max(1, rows.length), chunks = 1;
         for (let n = 0; n < chunks; n++) {
           const [page] = await pdf.copyPages(template, [index]); pdf.addPage(page);
           page.pushOperators(L.pushGraphicsState(), L.beginText(), L.setCharacterSpacing(0), L.setWordSpacing(0), L.setCharacterSqueeze(100), L.setTextRenderingMode(0), L.endText());
@@ -116,8 +120,8 @@
           let y = top + 28;
           line(page, left, top, right, top); line(page, left, y, right, y);
           for (const row of shown) {
-            text(page, row.text, left + 6, y + 4, 8.8);
-            text(page, row.type, typeX + 7, y + 4, 8.8);
+            text(page, row.text, left + 6, y + rowInset, rowFont);
+            text(page, row.type, typeX + 7, y + rowInset, rowFont);
             y += rowHeight; line(page, left, y, right, y);
           }
           for (const x of [left, typeX, right]) line(page, x, top, x, y);
