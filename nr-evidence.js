@@ -105,18 +105,26 @@
       return {date,time:`${String(hour).padStart(2,'0')}:${tm[2]}`}
     }finally{URL.revokeObjectURL(url);await worker?.terminate()}
   }
+  function eligibleNREvidenceUnit(u){
+    if(!u)return false;
+    const live=typeof currentUnitAppointmentState==='function'?currentUnitAppointmentState(u.key):null;
+    const status=String(live?.status||u.response||'').trim().toUpperCase();
+    // Confirmed and completed units leave the NR list/reports; saved evidence stays intact.
+    if(status==='C'||status==='A')return false;
+    return status==='NR'||Boolean(state.nrEvidence?.[u.key]);
+  }
   function chosenRows(){
     const z=Number(zoneEl.value),block=blockEl.value;
     if(!z)return [];
     return (ZONE_BLOCKS[z]||[]).filter(b=>block==='all'||Number(block)===b).flatMap(b=>getBlockUnits(b))
-      .filter(u=>u.response==='NR'||state.nrEvidence?.[u.key])
+      .filter(eligibleNREvidenceUnit)
       .sort((a,b)=>a.block-b.block||b.floor-a.floor||a.unit-b.unit);
   }
   async function renderEditor(key){
     const u=getUnit(key),panel=document.getElementById('nrEvidenceEditor');
-    if(!u){panel.hidden=true;return}
+    if(!eligibleNREvidenceUnit(u)){panel.hidden=true;return}
     selected=key;panel.hidden=false;document.getElementById('nrEvidenceUnitTitle').textContent=unitText(u);
-    const items=await photos();if(selected!==key)return;
+    const items=await photos();if(selected!==key||!eligibleNREvidenceUnit(getUnit(key)))return;
     clearUrls();
     document.getElementById('nrEvidenceVisitForms').innerHTML=TYPES.map(([kind,label])=>{
       const p=photoFor(items,key,kind),url=p?.blob instanceof Blob?URL.createObjectURL(p.blob):'';
