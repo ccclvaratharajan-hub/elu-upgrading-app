@@ -3838,7 +3838,7 @@ function initPhotoCenter(){
   renderBlockPhotoSummary().catch(console.error)
 }
 
-function renderAll(){rebuildAllMasters();renderDashboard();renderBlockBoard();renderSurveyTable();renderAppointmentTable();renderUnitTable();renderComplaintTable();renderPlanner();renderMasterSchedule();renderReport();if(document.getElementById("completion")?.classList.contains("active"))renderCompletionPlan();if(document.getElementById("photos")?.classList.contains("active"))syncPhotoTargetUnits().catch(console.error)}
+function renderAll(){rebuildAllMasters();renderDashboard();renderBlockBoard();renderSurveyTable();renderAppointmentTable();renderUnitTable();renderComplaintTable();renderPlanner();renderMasterSchedule();renderReport();if(document.getElementById("nrevidence")?.classList.contains("active"))Promise.resolve(window.renderNREvidence?.()).catch(console.error);if(document.getElementById("completion")?.classList.contains("active"))renderCompletionPlan();if(document.getElementById("photos")?.classList.contains("active"))syncPhotoTargetUnits().catch(console.error)}
 function startApp(){
   if(appStarted)return;
   appStarted=true;

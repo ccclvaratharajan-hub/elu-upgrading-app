@@ -107,6 +107,10 @@
   }
   function eligibleNREvidenceUnit(u){
     if(!u)return false;
+    // The displayed Block Board decision is an exclusion too: historical NR
+    // evidence or a stale derived result cannot re-list a confirmed/completed unit.
+    const boardStatus=String(u.response||'').trim().toUpperCase();
+    if(boardStatus==='C'||boardStatus==='A')return false;
     const live=typeof currentUnitAppointmentState==='function'?currentUnitAppointmentState(u.key):null;
     const status=String(live?.status||u.response||'').trim().toUpperCase();
     // Confirmed and completed units leave the NR list/reports; saved evidence stays intact.
