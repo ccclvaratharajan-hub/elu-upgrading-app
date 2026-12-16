@@ -120,20 +120,23 @@
           for (const [x, y] of [[365.95, 430.51], [260.93, 671.02], [442.30, 717.48]]) text(p, date(), x, y);
         }
       } else {
-        const lines = [];
-        for (const floor of [...new Set(rows.map(u => Number(u.floor)))]) {
-          const list = rows.filter(u => Number(u.floor) === floor).map(u => u.unit);
-          for (let start = 0; start < list.length; start += 12) lines.push(`#${String(floor).padStart(2, '0')} - ${list.slice(start, start + 12).join(', ')}`);
-        }
-        const pages = Math.max(1, Math.ceil(lines.length / 12));
-        for (let n = 0; n < pages; n++) {
-          const [p] = await pdf.copyPages(template, [0]); pdf.addPage(p);
-          text(p, String(block), 171, 182.78, 8.04, 'F1'); text(p, street.toUpperCase(), 358, 182.78, 8.04, 'F1');
-          text(p, '510' + block, 358.63, 204.86, 8.04, 'F1'); text(p, date(), 182, 204.86, 8.04, 'F1', true);
-          text(p, $('certApp').value, 460, 84.72, 8.04, 'F1', true);
-          const roomType = window.ELUFlatTypes?.blockType(block) || 'Residential Units';
-          text(p, `${roomType} / (${rows.length} Opt-In units)`, 270, 230.06, 8.04, 'F1');
-          lines.slice(n * 12, n * 12 + 12).forEach((line, i) => text(p, line, 226.01, 520.27 + i * 8.88, 7.2, 'F1'));
+        const groups = window.ELUFlatTypes?.formEGroups(rows) || [{type:'Residential Units', units:rows}];
+        for (const group of groups) {
+          const lines = [];
+          for (const floor of [...new Set(group.units.map(u => Number(u.floor)))]) {
+            const list = group.units.filter(u => Number(u.floor) === floor).map(u => u.unit);
+            for (let start = 0; start < list.length; start += 12) lines.push(`#${String(floor).padStart(2, '0')} - ${list.slice(start, start + 12).join(', ')}`);
+          }
+          const pages = Math.max(1, Math.ceil(lines.length / 12));
+          for (let n = 0; n < pages; n++) {
+            const [p] = await pdf.copyPages(template, [0]); pdf.addPage(p);
+            text(p, String(block), 171, 182.78, 8.04, 'F1'); text(p, street.toUpperCase(), 358, 182.78, 8.04, 'F1');
+            text(p, '510' + block, 358.63, 204.86, 8.04, 'F1'); text(p, date(), 182, 204.86, 8.04, 'F1', true);
+            text(p, $('certApp').value, 460, 84.72, 8.04, 'F1', true);
+            const flatLabel = group.type.replace(/^([45])-ROOM$/, '$1 ROOM FLATS');
+            text(p, `${flatLabel} / (${group.units.length} Opt-In)`, 270, 230.06, 8.04, 'F1');
+            lines.slice(n * 12, n * 12 + 12).forEach((line, i) => text(p, line, 226.01, 520.27 + i * 8.88, 7.2, 'F1'));
+          }
         }
       }
       const blob = new Blob([await pdf.save()], {type: 'application/pdf'}), name = `ELU_${kind}_Blk${block}.pdf`;

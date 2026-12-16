@@ -123,7 +123,7 @@
           for (const x of [left, typeX, right]) line(page, x, top, x, y);
           text(page, `TOTAL ${units.length} UNITS${chunks > 1 ? ` | Part ${n + 1}/${chunks}` : ''}`, left + 6, y + 6, 9.5, true);
           line(page, left, y + 22, right, y + 22); line(page, left, y, left, y + 22); line(page, right, y, right, y + 22);
-          if (!window.ELUFlatTypes?.blockType(blk)) text(page, 'Unit Type left blank pending verified unit-wise room-type details.', left, 810, 8);
+          if (units.some(u => !window.ELUFlatTypes?.unitType(u))) text(page, 'Unverified unit types are left blank.', left, 810, 8);
           page.pushOperators(L.popGraphicsState());
         }
       }
