@@ -108,13 +108,13 @@
   function eligibleNREvidenceUnit(u){
     if(!u)return false;
     // The displayed Block Board decision is an exclusion too: historical NR
-    // evidence or a stale derived result cannot re-list a confirmed/completed unit.
+    // evidence or a stale derived result cannot re-list a confirmed/completed/opt-out unit.
     const boardStatus=String(u.response||'').trim().toUpperCase();
-    if(boardStatus==='C'||boardStatus==='A')return false;
+    if(boardStatus==='C'||boardStatus==='A'||boardStatus==='D')return false;
     const live=typeof currentUnitAppointmentState==='function'?currentUnitAppointmentState(u.key):null;
     const status=String(live?.status||u.response||'').trim().toUpperCase();
-    // Confirmed and completed units leave the NR list/reports; saved evidence stays intact.
-    if(status==='C'||status==='A')return false;
+    // Confirmed, completed and opt-out units leave the NR list/reports; saved evidence stays intact.
+    if(status==='C'||status==='A'||status==='D')return false;
     return status==='NR'||Boolean(state.nrEvidence?.[u.key]);
   }
   function chosenRows(){
