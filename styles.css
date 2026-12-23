@@ -139,7 +139,7 @@ body{background:radial-gradient(circle at 82% -5%,#a9c9e6 0,transparent 29%),rad
 }
 
 /* Blank / not updated */
-#blockboard .unit-card:not(.status-a):not(.status-c):not(.status-out):not(.status-nr):not(.status-p){
+#blockboard .unit-card:not(.status-a):not(.status-c):not(.status-out):not(.status-nr):not(.status-p):not(.status-closed-nr){
   background:linear-gradient(145deg,#ffffff,#f4f7fa);
   border-color:#d9e3ec;
 }
@@ -279,7 +279,7 @@ body{background:radial-gradient(circle at 82% -5%,#a9c9e6 0,transparent 29%),rad
 }
 
 /* Blank / not updated */
-#blockboard .unit-card:not(.status-a):not(.status-c):not(.status-out):not(.status-nr):not(.status-p){
+#blockboard .unit-card:not(.status-a):not(.status-c):not(.status-out):not(.status-nr):not(.status-p):not(.status-closed-nr){
   background:rgba(244,248,252,.72);
   border-color:#d9e3ec;
   box-shadow:inset 3px 0 0 #b8c6d3,0 5px 13px rgba(57,105,153,.045);
@@ -394,7 +394,7 @@ body{background:radial-gradient(circle at 82% -5%,#a9c9e6 0,transparent 29%),rad
   border-color:rgba(223,89,99,.50) !important;
   box-shadow:inset 3px 0 0 #df5963 !important;
 }
-#blockboard .unit-card:not(.status-a):not(.status-c):not(.status-out):not(.status-nr):not(.status-p){
+#blockboard .unit-card:not(.status-a):not(.status-c):not(.status-out):not(.status-nr):not(.status-p):not(.status-closed-nr){
   background:rgba(248,250,252,.82) !important;
   border-color:#d9e3ec !important;
   box-shadow:inset 3px 0 0 #b8c6d3 !important;
@@ -643,7 +643,7 @@ body{background:radial-gradient(circle at 82% -5%,#a9c9e6 0,transparent 29%),rad
 }
 
 /* Blank */
-#blockboard .unit-card:not(.status-a):not(.status-c):not(.status-out):not(.status-nr):not(.status-p){
+#blockboard .unit-card:not(.status-a):not(.status-c):not(.status-out):not(.status-nr):not(.status-p):not(.status-closed-nr){
   background:
     radial-gradient(circle at 18% 16%, rgba(255,255,255,.72), rgba(255,255,255,0) 22%),
     linear-gradient(145deg, rgba(255,255,255,.96), rgba(243,247,251,.92)) !important;

@@ -1,5 +1,7 @@
 .pill.closed-nr,.closed-nr{background:#e2e8f0!important;color:#334155!important;border-color:#64748b!important}
-#blockboard .unit-card.status-closed-nr{background:linear-gradient(135deg,#9f2545,#701b36)!important;border-color:#e99aad!important;color:#fff!important}
+#blockboard .unit-card.status-closed-nr{background:linear-gradient(135deg,#9f2545,#701b36)!important;border-color:#e99aad!important;color:#fff!important;box-shadow:inset 0 2px 0 #efadc1,0 3px 0 #4c1026,0 7px 12px #19354938!important}
+#blockboard .unit-card.status-closed-nr::after{content:none!important;display:none!important}
+#blockboard .unit-card.status-closed-nr :is(.u-status,.u-no){position:relative;z-index:1;text-shadow:0 1px 2px #350918!important;opacity:1!important}
 #blockboard .unit-card.status-closed-nr :is(.u-status,.u-no){color:#fff!important}
 #blockboard .unit-card.status-closed-nr .u-status{font-size:10px}
 #blockboard .closed-nr{background:#fce7ee!important;color:#881337!important;border-color:#be345d!important}
