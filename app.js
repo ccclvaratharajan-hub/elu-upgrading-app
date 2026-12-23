@@ -2863,7 +2863,7 @@ function exportBlockBoardPrint(){
     .a4-page{width:287mm;height:198mm}
     body{overflow:hidden}
   }
-</style>
+.unit-card.status-closed-nr{background:#881337!important;border-color:#be345d!important;color:#fff!important}.unit-card.status-closed-nr .u-status,.unit-card.status-closed-nr .u-no{color:#fff!important}</style>
 </head>
 <body class="board-print-page">
   <div class="a4-page" id="printPage">

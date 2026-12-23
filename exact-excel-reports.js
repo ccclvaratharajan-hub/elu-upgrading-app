@@ -55,7 +55,7 @@
       const floors=[...new Set(b.units.map(u=>Number(u.floor)))].sort((a,z)=>z-a);
       const numbers=[...new Set(b.units.map(u=>Number(u.unit)))].sort((a,z)=>a-z);
       const lookup=new Map(b.units.map(u=>[`${u.floor}-${u.unit}`,u]));
-      return `<details class="site-block-details"><summary>Blk ${b.block} · ${b.total} units · A+C ${b.agreed.length} · D ${b.out.length} · NR ${b.nr.length}</summary><div class="site-table-scroll"><table class="site-sheet-table site-unit-grid"><thead><tr><th>Level</th>${numbers.map(n=>`<th>#${xml(n)}</th>`).join("")}</tr></thead><tbody>${floors.map(f=>`<tr><th>${xml(f)}</th>${numbers.map(n=>{const u=lookup.get(`${f}-${n}`),s=u&&b.started?response(u):"";return td(s,s==="A"?"site-agree":s==="D"?"site-out":s==="NR"?"site-nr":"")}).join("")}</tr>`).join("")}</tbody></table></div></details>`
+      return `<details class="site-block-details"><summary>Blk ${b.block} · ${b.total} units · A+C ${b.agreed.length} · D ${b.out.length} · NR ${b.nr.length}</summary><div class="site-table-scroll"><table class="site-sheet-table site-unit-grid"><thead><tr><th>Level</th>${numbers.map(n=>`<th>#${xml(n)}</th>`).join("")}</tr></thead><tbody>${floors.map(f=>`<tr><th>${xml(f)}</th>${numbers.map(n=>{const u=lookup.get(`${f}-${n}`),s=u&&b.started?response(u):"";return td(s,s==="A"?"site-agree":s==="D"?"site-out":s==="NR"?"site-nr":s==="CL"?"site-closed":"")}).join("")}</tr>`).join("")}</tbody></table></div></details>`
     }).join("");
     return `<h3>Block Chart · Summary</h3>${summary}<h3>Block wise unit charts</h3>${details}`
   }
@@ -199,7 +199,7 @@
         const xs=Math.min(66,740/Math.max(1,numbers.length)),x0=62;p+=pdfRect(28,94,786,24,pdfPale);p+=pdfText(33,101,8,"LEVEL",true,pdfInk);
         numbers.forEach((n,j)=>p+=pdfText(x0+j*xs,101,8,`#${n}`,true,pdfInk));
         floors.slice(start,start+perPage).forEach((f,i)=>{const y=119+i*22;p+=pdfRect(28,y,786,22,i%2?[.96,.98,.99]:[1,1,1],[.8,.87,.91]);p+=pdfText(34,y+6,8,f,true,pdfInk);
-          numbers.forEach((n,j)=>{const u=lookup.get(`${f}-${n}`),s=u&&b.started?response(u):"";if(s){p+=pdfRect(x0+j*xs-3,y+2,Math.max(18,xs-7),18,s==="A"?pdfGreen:s==="D"?pdfYellow:s==="CL"?[.88,.91,.94]:pdfRed);p+=pdfText(x0+j*xs,y+6,8,s,true,pdfInk)}})
+          numbers.forEach((n,j)=>{const u=lookup.get(`${f}-${n}`),s=u&&b.started?response(u):"";if(s){p+=pdfRect(x0+j*xs-3,y+2,Math.max(18,xs-7),18,s==="A"?pdfGreen:s==="D"?pdfYellow:s==="CL"?[.62,.15,.27]:pdfRed);p+=pdfText(x0+j*xs,y+6,8,s,true,s==="CL"?[1,1,1]:pdfInk)}})
         });pages.push(p)}
     });return pages
   }

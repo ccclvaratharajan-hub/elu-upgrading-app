@@ -45,12 +45,25 @@
     }catch(error){$('closedNRError').textContent=error.message}
   });
   const overview=document.createElement('section');overview.className='closed-nr-summary';overview.id='closedNROverview';
-  overview.innerHTML='<div><h3>Zone 1 · Closed – No Response</h3><p><strong id="closedNRTotal">0</strong> closed · <span id="closedNRRemaining">0</span> current NR units</p><p>Closed units are counted separately from NR and Opt-Out.</p></div><button class="ghost-btn" id="closedNRReview" type="button">Review Zone 1 NR units</button>';
-  document.querySelector('.home-remaining-work')?.after(overview);
-  $('closedNRReview')?.addEventListener('click',()=>openReview());
+  overview.innerHTML='<div><h3>Zone 1 · Closed – No Response</h3><p><strong id="closedNRTotal">0</strong> closed · <span id="closedNRRemaining">0</span> current NR units</p></div><div id="closedNRClosedList" class="closed-nr-closed-list"></div><button class="ghost-btn" id="closedNRReview" type="button">Review Zone 1 NR units</button>';
+  const details=document.createElement('dialog');details.id='closedNRDetails';details.className='closed-nr-details';
+  details.innerHTML='<div class="closed-nr-details-head"><strong>Zone 1 closure records</strong><button type="button" class="closed-nr-details-close" aria-label="Close details">×</button></div>';
+  details.append(overview);document.body.append(details);
+  details.querySelector('.closed-nr-details-close').addEventListener('click',()=>details.close());
+  const icon=document.createElement('button');icon.id='closedNRToggle';icon.type='button';icon.className='closed-nr-icon';icon.title='Zone 1 closed units and NR review';icon.setAttribute('aria-label','View Zone 1 closed units and NR review');
+  icon.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16v12H4zM3 4h18v4H3zM9 12h6"/></svg>';
+  const tile=$('kpiClosedNR')?.parentElement;
+  if(tile){tile.classList.add('closed-nr-kpi');tile.append(icon)}
+  icon.addEventListener('click',()=>{window.renderClosedNRSummary();details.showModal()});
+  $('closedNRReview')?.addEventListener('click',()=>{details.close();openReview()});
+  $('closedNRClosedList').addEventListener('click',event=>{
+    const row=event.target.closest('[data-closed-nr-key]');if(!row)return;
+    details.close();openDrawer(row.dataset.closedNrKey);
+  });
   window.renderClosedNRSummary=()=>{
-    const rows=(ZONE_BLOCKS[1]||[]).flatMap(getBlockUnits),closed=rows.filter(u=>currentUnitAppointmentState(u.key).status==='CL').length,remaining=candidates().length;
-    $('closedNRTotal').textContent=String(closed);$('closedNRRemaining').textContent=String(remaining);$('closedNRReview').disabled=!remaining;
+    const rows=(ZONE_BLOCKS[1]||[]).flatMap(getBlockUnits),closed=rows.filter(u=>currentUnitAppointmentState(u.key).status==='CL'),remaining=candidates().length;
+    $('closedNRTotal').textContent=String(closed.length);$('closedNRRemaining').textContent=String(remaining);$('closedNRReview').disabled=!remaining;
+    $('closedNRClosedList').innerHTML=closed.length?closed.map(u=>`<button type="button" class="closed-nr-record-link" data-closed-nr-key="${esc(u.key)}">Blk ${u.block} · ${esc(unitDisplay(u.floor,u.unit))}</button>`).join(''):'<p>No closed units yet.</p>';
   };
   const unitPanel=document.createElement('section');unitPanel.id='drawerClosedNR';unitPanel.hidden=true;
   unitPanel.innerHTML='<h3>Project closure · Zone 1</h3><p id="drawerClosedNRStatus"></p><button type="button" id="drawerClosedNRAction" class="ghost-btn">Closed – No Response</button><div id="drawerClosedNRPhotos" class="closed-nr-photos"></div>';
