@@ -110,11 +110,11 @@
     // The displayed Block Board decision is an exclusion too: historical NR
     // evidence or a stale derived result cannot re-list a confirmed/completed/opt-out unit.
     const boardStatus=String(u.response||'').trim().toUpperCase();
-    if(boardStatus==='C'||boardStatus==='A'||boardStatus==='D')return false;
+    if(boardStatus==='C'||boardStatus==='A'||boardStatus==='D'||boardStatus==='CL')return false;
     const live=typeof currentUnitAppointmentState==='function'?currentUnitAppointmentState(u.key):null;
     const status=String(live?.status||u.response||'').trim().toUpperCase();
     // Confirmed, completed and opt-out units leave the NR list/reports; saved evidence stays intact.
-    if(status==='C'||status==='A'||status==='D')return false;
+    if(status==='C'||status==='A'||status==='D'||status==='CL')return false;
     return status==='NR'||Boolean(state.nrEvidence?.[u.key]);
   }
   function chosenRows(){

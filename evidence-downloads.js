@@ -20,12 +20,12 @@
   function name(u){return `Blk_${u.block}/Unit_${String(u.floor).padStart(2,'0')}-${u.unit}`}
   function optRows(zone,forms){
     const byKey=new Map(forms.filter(f=>f?.unitKey&&getUnit(f.unitKey)?.zone===zone).map(f=>[f.unitKey,f]));
-    return units(zone).filter(u=>currentUnitAppointmentState(u.key).status==='D'||byKey.has(u.key))
+    return units(zone).filter(u=>currentUnitAppointmentState(u.key).status!=='CL'&&(currentUnitAppointmentState(u.key).status==='D'||byKey.has(u.key)))
       .map(u=>({u,form:byKey.get(u.key),decision:state.statusOverrides?.[u.key]||{}}))
   }
   function nrRows(zone,photos){
     const byId=new Map(photos.filter(p=>p?.id&&p?.blob instanceof Blob).map(p=>[p.id,p]));
-    return units(zone).map(u=>{
+    return units(zone).filter(u=>!['C','A','D','CL'].includes(String(u.response||'').trim().toUpperCase())&&!['C','A','D','CL'].includes(String(currentUnitAppointmentState(u.key).status||'').trim().toUpperCase())).map(u=>{
       const record=state.nrEvidence?.[u.key];
       const files=kinds.map(kind=>byId.get(`${u.key}|${kind}`));
       return files.every(Boolean)?{u,record:record||{visits:{}},files}:null

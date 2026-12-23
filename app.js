@@ -170,9 +170,9 @@ function esc(v=""){return String(v).replace(/[&<>"']/g,s=>({"&":"&amp;","<":"&lt
 function safeDate(v){if(!v)return "";const d=new Date(v+"T00:00:00");return Number.isNaN(d.getTime())?v:fmtDate.format(d)}
 function shortBoardDate(v){if(!v)return "";const d=new Date(v+"T00:00:00");return Number.isNaN(d.getTime())?v:new Intl.DateTimeFormat("en-SG",{day:"2-digit",month:"2-digit",year:"2-digit"}).format(d)}
 function toast(msg){const e=document.getElementById("toast");e.textContent=msg;e.classList.add("show");clearTimeout(window.__toast);window.__toast=setTimeout(()=>e.classList.remove("show"),1800)}
-function normalizeStatus(v){v=String(v||"").trim().toUpperCase();if(v==="OPT_OUT")return"D";if(v==="DL")return"NR";return["A","C","P","D","NR"].includes(v)?v:""}
-function statusLabel(v){v=normalizeStatus(v);return v==="A"?"A · Opt-In":v==="C"?"C · Confirmation":v==="P"?"P · Pending Confirmation":v==="D"?"D · Opt-Out":v==="NR"?"NR · No Response":""}
-function statusPill(v){v=normalizeStatus(v);const c=v==="A"?"a":v==="C"?"c":v==="P"?"p":v==="D"?"d":v==="NR"?"nr":"pending";return `<span class="pill ${c}">${v==="P"?'<i class="pending-clock">◷</i>':""}${esc(statusLabel(v))}</span>`}
+function normalizeStatus(v){v=String(v||"").trim().toUpperCase();if(v==="OPT_OUT")return"D";if(v==="DL")return"NR";return["A","C","P","D","NR","CL"].includes(v)?v:""}
+function statusLabel(v){v=normalizeStatus(v);return v==="A"?"A · Opt-In":v==="C"?"C · Confirmation":v==="P"?"P · Pending Confirmation":v==="D"?"D · Opt-Out":v==="NR"?"NR · No Response":v==="CL"?"Closed – No Response":""}
+function statusPill(v){v=normalizeStatus(v);const c=v==="A"?"a":v==="C"?"c":v==="P"?"p":v==="D"?"d":v==="NR"?"nr":v==="CL"?"closed-nr":"pending";return `<span class="pill ${c}">${v==="P"?'<i class="pending-clock">◷</i>':""}${esc(statusLabel(v))}</span>`}
 
 function baseUnit(block,floor,unit){
   const d=PROJECT_LAYOUT[String(block)]||PROJECT_LAYOUT[block];const seed=(d?.seed||{})[`${floor}-${unit}`]||{};
@@ -514,6 +514,7 @@ function appendStatusAudit(key,from,to,action,detail=""){
 }
 function setManualStatusDecision(key,status,detail=""){
   status=normalizeStatus(status);if(!status)return false;
+  if(status==="CL"&&zoneOfBlock(getUnit(key)?.block)!==1)return false;
   state.statusOverrides=state.statusOverrides&&typeof state.statusOverrides==="object"?state.statusOverrides:{};
   const before=currentUnitAppointmentState(key).status;
   const prev=state.statusOverrides[key];
@@ -597,6 +598,7 @@ function unitAppointmentStateBeforeZone1(key){
       return {appointment:null,status:"P",workStatus:"Pending",active:false,completed:false,manualOverride:manual,surveyResponse:true};
     }
     // Green A counts as completed even when the work date is unknown.
+    if(manual.status==="CL")return {appointment:null,status:"CL",workStatus:"Closed",active:false,completed:false,manualOverride:manual};
     const completed=manual.status==="A";
     return {appointment:null,status:manual.status,workStatus:completed?"Completed":"Pending",active:false,completed,manualOverride:manual}
   }
@@ -1270,6 +1272,8 @@ function renderDashboard(){
   completionBar.textContent=`${donePct}%`;
   document.getElementById("dashboardCompletionValue").textContent=`${donePct}%`;
   document.getElementById("kpiOptOut").textContent=d.toLocaleString();
+  document.getElementById("kpiClosedNR").textContent=(rt.closed||0).toLocaleString();
+  window.renderClosedNRSummary?.();
   document.getElementById("kpiNR").textContent=noResponse.toLocaleString();document.getElementById("kpiPending").textContent=p.toLocaleString();
   document.getElementById("homeRemainingNR").textContent = remaining.NR.toLocaleString();
   document.getElementById("homeRemainingP").textContent = remaining.P.toLocaleString();
@@ -1283,7 +1287,7 @@ function renderDashboard(){
   document.getElementById("homeOpenComplaints").textContent=priorities.complaints.toLocaleString();
   document.getElementById("zoneProgress").innerHTML=Object.keys(ZONE_BLOCKS).map(z=>{
     const group=rows.filter(r=>r.zone===Number(z)),summary=reportTotals(group),confirmed=group.reduce((n,r)=>n+(blockHasFieldActivity(r.block,getBlockUnits(r.block))?getBlockUnits(r.block).filter(x=>x.response==="C").length:0),0),pct=summary.total?Math.round(summary.done/summary.total*100):0;
-    return `<button type="button" class="zone-pulse-card" data-overview-zone="${z}" aria-label="Open Zone ${z} block board"><span class="zone-pulse-top"><span class="zone-pulse-icon"><svg aria-hidden="true"><use href="#i-building"/></svg></span><strong>Zone ${z}</strong><em>${group.length} blocks</em></span><span class="zone-pulse-total">${summary.total.toLocaleString()} <small>units</small></span><span class="zone-pulse-progress"><i style="width:${pct}%"></i></span><span class="zone-pulse-metrics"><span><b>${summary.done}</b> Done</span><span><b>${summary.agree}</b> A+C</span><span><b>${summary.d}</b> D</span><span><b>${summary.nr+summary.p}</b> NR+P</span><span><b>${confirmed}</b> C</span></span></button>`
+    return `<button type="button" class="zone-pulse-card" data-overview-zone="${z}" aria-label="Open Zone ${z} block board"><span class="zone-pulse-top"><span class="zone-pulse-icon"><svg aria-hidden="true"><use href="#i-building"/></svg></span><strong>Zone ${z}</strong><em>${group.length} blocks</em></span><span class="zone-pulse-total">${summary.total.toLocaleString()} <small>units</small></span><span class="zone-pulse-progress"><i style="width:${pct}%"></i></span><span class="zone-pulse-metrics"><span><b>${summary.done}</b> Done</span><span><b>${summary.agree}</b> A+C</span><span><b>${summary.d}</b> D</span><span><b>${summary.nr+summary.p}</b> NR+P</span>${Number(z)===1?`<span><b>${summary.closed||0}</b> Closed</span>`:""}<span><b>${confirmed}</b> C</span></span></button>`
   }).join("");
   if(document.getElementById("dashboard").classList.contains("dashboard-map-open"))renderZoneMap(u);
   const upcoming=state.appointments.filter(x=>!isInactiveSchedule(x)&&x.workStatus!=="Completed"&&!appointmentHasEnded(x)&&x.date>=isoTodaySG()).sort((a,b)=>a.date.localeCompare(b.date)||slotStartMinutes(a.slot)-slotStartMinutes(b.slot)||Number(a.block)-Number(b.block)).slice(0,6);
@@ -1320,21 +1324,21 @@ function optOutKindClass(key){const kind=optOutKindForUnit(key);return kind&&kin
 function boardStatusForUnit(u){return u.response==="D"?(OPT_OUT_KIND_LABELS[optOutKindForUnit(u.key)]||statusLabel("D")):statusLabel(u.response)}
 function classicBlockBoardHtml(units,floorFilter,q){
   const floors=[...new Set(units.map(x=>x.floor))].sort((a,b)=>b-a).filter(f=>floorFilter==="all"||Number(floorFilter)===f);
-  return floors.map(f=>{const fu=units.filter(x=>x.floor===f).filter(x=>!q||unitDisplay(x.floor,x.unit).toLowerCase().includes(q)||String(x.unit).includes(q));if(!fu.length)return"";return`<div class="floor-row"><div class="floor-label"><strong>${f}</strong><span>Floor</span></div><div class="unit-grid">${fu.map(x=>{const sc=x.response==="A"?"status-a":x.response==="C"?"status-c":x.response==="P"?"status-p":x.response==="D"?"status-out":x.response==="NR"?"status-nr":"";const dateLine=x.appointmentDate&&(x.response==="A"||x.response==="C")?`<div class="u-date ${x.response==="A"?"done-date":"appt-date"}"><span>${x.response==="A"?"Done":"Appt"}</span>${esc(shortBoardDate(x.appointmentDate))}</div>`:"";const pendingIcon=x.response==="P"?'<span class="pending-inline-icon">◷</span>':"";return`<button class="unit-card ${sc}${x.response==="D"?optOutKindClass(x.key):""}" data-unit-key="${x.key}"><div class="u-no">${unitDisplay(x.floor,x.unit)}</div><div class="u-status">${pendingIcon}${esc(boardStatusForUnit(x))}</div>${dateLine}</button>`}).join("")}</div></div>`}).join("")||`<div class="empty-state">No units match this filter.</div>`;
+  return floors.map(f=>{const fu=units.filter(x=>x.floor===f).filter(x=>!q||unitDisplay(x.floor,x.unit).toLowerCase().includes(q)||String(x.unit).includes(q));if(!fu.length)return"";return`<div class="floor-row"><div class="floor-label"><strong>${f}</strong><span>Floor</span></div><div class="unit-grid">${fu.map(x=>{const sc=x.response==="A"?"status-a":x.response==="C"?"status-c":x.response==="P"?"status-p":x.response==="D"?"status-out":x.response==="NR"?"status-nr":x.response==="CL"?"status-closed-nr":"";const dateLine=x.appointmentDate&&(x.response==="A"||x.response==="C")?`<div class="u-date ${x.response==="A"?"done-date":"appt-date"}"><span>${x.response==="A"?"Done":"Appt"}</span>${esc(shortBoardDate(x.appointmentDate))}</div>`:"";const pendingIcon=x.response==="P"?'<span class="pending-inline-icon">◷</span>':"";return`<button class="unit-card ${sc}${x.response==="D"?optOutKindClass(x.key):""}" data-unit-key="${x.key}"><div class="u-no">${unitDisplay(x.floor,x.unit)}</div><div class="u-status">${pendingIcon}${esc(boardStatusForUnit(x))}</div>${dateLine}</button>`}).join("")}</div></div>`}).join("")||`<div class="empty-state">No units match this filter.</div>`;
 }
 function renderBlockBoard(){
   const block=Number(document.getElementById("boardBlock").value),floorFilter=document.getElementById("boardFloor").value,q=document.getElementById("boardSearch").value.trim().toLowerCase(),raw=getBlockUnits(block);
   const zone=Number(document.getElementById("boardZone").value)||Number(PROJECT_LAYOUT[block]?.zone||0);
   const zoneBlocks=ZONE_BLOCKS[zone]||[];
   const zoneUnits=zoneBlocks.flatMap(b=>getBlockUnits(b)).map(x=>{const live=currentUnitAppointmentState(x.key);return{...x,response:live.status,workStatus:live.workStatus}});
-  const zTotal=zoneUnits.length,zOptIn=zoneUnits.filter(x=>x.response==="A"||x.response==="C").length,zAppointments=zoneUnits.filter(x=>x.response==="C").length,zPending=zoneUnits.filter(x=>x.response==="P").length,zCompleted=zoneUnits.filter(x=>x.workStatus==="Completed").length,zOptOut=zoneUnits.filter(x=>x.response==="D").length,zNR=zoneUnits.filter(x=>x.response==="NR"||x.response==="P").length,zVisits=state.surveys.filter(v=>Number(v.zone||zoneOfBlock(v.block))===zone).length,zPct=n=>zTotal?Math.round(n/zTotal*100):0;
+  const zTotal=zoneUnits.length,zOptIn=zoneUnits.filter(x=>x.response==="A"||x.response==="C").length,zAppointments=zoneUnits.filter(x=>x.response==="C").length,zPending=zoneUnits.filter(x=>x.response==="P").length,zCompleted=zoneUnits.filter(x=>x.workStatus==="Completed").length,zOptOut=zoneUnits.filter(x=>x.response==="D").length,zClosed=zoneUnits.filter(x=>x.response==="CL").length,zNR=zoneUnits.filter(x=>x.response==="NR"||x.response==="P").length,zVisits=state.surveys.filter(v=>Number(v.zone||zoneOfBlock(v.block))===zone).length,zPct=n=>zTotal?Math.round(n/zTotal*100):0;
   const zh=document.getElementById("zoneHeadline");
-  if(zh)zh.innerHTML=`<div class="zone-summary-title"><span>ZONE ${zone} SUMMARY</span><strong>${zoneBlocks.map(b=>`Blk ${b}`).join(" · ")}</strong><small>Live Block Board totals</small></div><div class="zone-summary-grid"><div class="zone-summary-tile total"><span>Total Units</span><strong>${zTotal}</strong><small>100%</small></div><div class="zone-summary-tile optin"><span>Opt-In · A + C</span><strong>${zOptIn}</strong><small>${zPct(zOptIn)}%</small></div><div class="zone-summary-tile appt"><span>Appointments · C</span><strong>${zAppointments}</strong><small>${zPct(zAppointments)}%</small></div><div class="zone-summary-tile pending"><span>Pending · P</span><strong>${zPending}</strong><small>${zPct(zPending)}%</small></div><div class="zone-summary-tile completed"><span>Completed</span><strong>${zCompleted}</strong><small>${zPct(zCompleted)}%</small></div><div class="zone-summary-tile nr"><span>NR · P + NR</span><strong>${zNR}</strong><small>${zPct(zNR)}%</small></div><div class="zone-summary-tile optout"><span>Opt-Out · D</span><strong>${zOptOut}</strong><small>${zPct(zOptOut)}%</small></div><div class="zone-summary-tile visits"><span>Total Visits</span><strong>${zVisits}</strong><small>Register</small></div></div>`;
+  if(zh)zh.innerHTML=`<div class="zone-summary-title"><span>ZONE ${zone} SUMMARY</span><strong>${zoneBlocks.map(b=>`Blk ${b}`).join(" · ")}</strong><small>Live Block Board totals</small></div><div class="zone-summary-grid"><div class="zone-summary-tile total"><span>Total Units</span><strong>${zTotal}</strong><small>100%</small></div><div class="zone-summary-tile optin"><span>Opt-In · A + C</span><strong>${zOptIn}</strong><small>${zPct(zOptIn)}%</small></div><div class="zone-summary-tile appt"><span>Appointments · C</span><strong>${zAppointments}</strong><small>${zPct(zAppointments)}%</small></div><div class="zone-summary-tile pending"><span>Pending · P</span><strong>${zPending}</strong><small>${zPct(zPending)}%</small></div><div class="zone-summary-tile completed"><span>Completed</span><strong>${zCompleted}</strong><small>${zPct(zCompleted)}%</small></div><div class="zone-summary-tile nr"><span>NR · P + NR</span><strong>${zNR}</strong><small>${zPct(zNR)}%</small></div><div class="zone-summary-tile optout"><span>Opt-Out · D</span><strong>${zOptOut}</strong><small>${zPct(zOptOut)}%</small></div>${zone===1?`<div class="zone-summary-tile closed-nr"><span>Closed – No Response</span><strong>${zClosed}</strong><small>${zPct(zClosed)}%</small></div>`:""}<div class="zone-summary-tile visits"><span>Total Visits</span><strong>${zVisits}</strong><small>Register</small></div></div>`;
   const u=raw.map(x=>{const live=currentUnitAppointmentState(x.key),a=live.appointment;return{...x,response:live.status,workStatus:live.workStatus,appointmentDate:a?.date||"",appointmentSlot:a?.slot||"",team:a?.team||""}});
-  const total=u.length,a=u.filter(x=>x.response==="A").length,c=u.filter(x=>x.response==="C").length,p=u.filter(x=>x.response==="P").length,d=u.filter(x=>x.response==="D").length,nr=u.filter(x=>x.response==="NR").length,pct=n=>total?Math.round(n/total*100):0;
-  document.getElementById("blockHeadline").innerHTML=`<div class="block-title-wrap"><span class="block-zone-tag">ZONE ${PROJECT_LAYOUT[block].zone}</span><h2>Block ${block}</h2><p>${total} exact project units · live appointment status</p></div><div class="block-summary-grid"><div class="summary-tile total"><span>Total Units</span><strong>${total}</strong><small>100%</small></div><div class="summary-tile a"><span>A · Opt-In</span><strong>${a}</strong><small>${pct(a)}%</small></div><div class="summary-tile c"><span>C · Confirmed</span><strong>${c}</strong><small>${pct(c)}%</small></div><div class="summary-tile p"><span>◷ P · Pending</span><strong>${p}</strong><small>${pct(p)}%</small></div><div class="summary-tile d"><span>D · Opt-Out</span><strong>${d}</strong><small>${pct(d)}%</small></div><div class="summary-tile nr"><span>NR · No Response</span><strong>${nr}</strong><small>${pct(nr)}%</small></div></div>`;
+  const total=u.length,a=u.filter(x=>x.response==="A").length,c=u.filter(x=>x.response==="C").length,p=u.filter(x=>x.response==="P").length,d=u.filter(x=>x.response==="D").length,nr=u.filter(x=>x.response==="NR").length,closed=u.filter(x=>x.response==="CL").length,pct=n=>total?Math.round(n/total*100):0;
+  document.getElementById("blockHeadline").innerHTML=`<div class="block-title-wrap"><span class="block-zone-tag">ZONE ${PROJECT_LAYOUT[block].zone}</span><h2>Block ${block}</h2><p>${total} exact project units · live appointment status</p></div><div class="block-summary-grid"><div class="summary-tile total"><span>Total Units</span><strong>${total}</strong><small>100%</small></div><div class="summary-tile a"><span>A · Opt-In</span><strong>${a}</strong><small>${pct(a)}%</small></div><div class="summary-tile c"><span>C · Confirmed</span><strong>${c}</strong><small>${pct(c)}%</small></div><div class="summary-tile p"><span>◷ P · Pending</span><strong>${p}</strong><small>${pct(p)}%</small></div><div class="summary-tile d"><span>D · Opt-Out</span><strong>${d}</strong><small>${pct(d)}%</small></div><div class="summary-tile nr"><span>NR · No Response</span><strong>${nr}</strong><small>${pct(nr)}%</small></div>${zone===1?`<div class="summary-tile closed-nr"><span>Closed – No Response</span><strong>${closed}</strong><small>${pct(closed)}%</small></div>`:""}</div>`;
   const floors=[...new Set(u.map(x=>x.floor))].sort((a,b)=>b-a).filter(f=>floorFilter==="all"||Number(floorFilter)===f);
-  document.getElementById("floorBoard").innerHTML=floors.map(f=>{const fu=u.filter(x=>x.floor===f).filter(x=>!q||unitDisplay(x.floor,x.unit).toLowerCase().includes(q)||String(x.unit).includes(q));if(!fu.length)return"";return`<div class="floor-row"><div class="floor-label"><strong>${f}</strong><span>Floor</span></div><div class="unit-grid">${fu.map(x=>{const sc=x.response==="A"?"status-a":x.response==="C"?"status-c":x.response==="P"?"status-p":x.response==="D"?"status-out":x.response==="NR"?"status-nr":"";const dateLine=x.appointmentDate&&(x.response==="A"||x.response==="C")?`<div class="u-date ${x.response==="A"?"done-date":"appt-date"}"><span>${x.response==="A"?"Done":"Appt"}</span>${esc(shortBoardDate(x.appointmentDate))}</div>`:"";const pendingIcon=x.response==="P"?'<span class="pending-inline-icon">◷</span>':"";return`<button class="unit-card ${sc}${x.response==="D"?optOutKindClass(x.key):""}" data-unit-key="${x.key}"><div class="u-no">${unitDisplay(x.floor,x.unit)}</div><div class="u-status">${pendingIcon}${esc(boardStatusForUnit(x))}</div>${dateLine}</button>`}).join("")}</div></div>`}).join("")||`<div class="empty-state">No units match this filter.</div>`;
+  document.getElementById("floorBoard").innerHTML=floors.map(f=>{const fu=u.filter(x=>x.floor===f).filter(x=>!q||unitDisplay(x.floor,x.unit).toLowerCase().includes(q)||String(x.unit).includes(q));if(!fu.length)return"";return`<div class="floor-row"><div class="floor-label"><strong>${f}</strong><span>Floor</span></div><div class="unit-grid">${fu.map(x=>{const sc=x.response==="A"?"status-a":x.response==="C"?"status-c":x.response==="P"?"status-p":x.response==="D"?"status-out":x.response==="NR"?"status-nr":x.response==="CL"?"status-closed-nr":"";const dateLine=x.appointmentDate&&(x.response==="A"||x.response==="C")?`<div class="u-date ${x.response==="A"?"done-date":"appt-date"}"><span>${x.response==="A"?"Done":"Appt"}</span>${esc(shortBoardDate(x.appointmentDate))}</div>`:"";const pendingIcon=x.response==="P"?'<span class="pending-inline-icon">◷</span>':"";return`<button class="unit-card ${sc}${x.response==="D"?optOutKindClass(x.key):""}" data-unit-key="${x.key}"><div class="u-no">${unitDisplay(x.floor,x.unit)}</div><div class="u-status">${pendingIcon}${esc(boardStatusForUnit(x))}</div>${dateLine}</button>`}).join("")}</div></div>`}).join("")||`<div class="empty-state">No units match this filter.</div>`;
 }
 document.getElementById("floorBoard").addEventListener("click",e=>{const b=e.target.closest("[data-unit-key]");if(b)openDrawer(b.dataset.unitKey)});
 
@@ -1346,7 +1350,7 @@ function openDrawer(key){
   const u=getUnit(key);if(!u)return;const a=latestAppointment(key);
   ++unit360RenderToken;clearUnit360Photos();
   document.getElementById("drawerUnitKey").value=key;document.getElementById("drawerUnitTitle").textContent=`Blk ${u.block} · ${unitDisplay(u.floor,u.unit)}`;document.getElementById("drawerUnitMeta").textContent=`Zone ${u.zone} · Floor ${u.floor}`;
-  const hasNRVisits=u.response==="NR"||Boolean(state.nrEvidence?.[key]);
+  const hasNRVisits=u.response!=="CL"&&(u.response==="NR"||Boolean(state.nrEvidence?.[key]));
   document.getElementById("drawerNREvidenceBtn").style.display=hasNRVisits?"":"none";
   document.getElementById("drawerNRVisitSection").hidden=!hasNRVisits;
   const survey=latestById(state.surveys.filter(s=>s.unitKey===key));
@@ -1355,6 +1359,7 @@ function openDrawer(key){
   const legacy=document.getElementById("drawerLegacy"),txt=[u.legacySchedule&&`Imported schedule: ${u.legacySchedule}`,u.legacyRemark&&`Imported Excel remark: ${u.legacyRemark}`].filter(Boolean).join("<br>");legacy.innerHTML=txt;legacy.classList.toggle("show",!!txt);
   renderUnit360(key);
   renderOptOutForm(key);
+  window.renderClosedNRUnit?.(key);
   document.getElementById("drawerBackdrop").classList.add("open");document.getElementById("unitDrawer").classList.add("open");
   if(hasNRVisits)window.openNRInDrawer?.(key)
 }
@@ -2297,25 +2302,41 @@ function blockHasFieldActivity(block,units){
   });
 }
 function buildReportRows(zoneFilter="all",blockFilter="all"){
-  const rows=[];Object.keys(ZONE_BLOCKS).forEach(z=>{if(zoneFilter!=="all"&&String(z)!==String(zoneFilter))return;ZONE_BLOCKS[z].forEach(block=>{if(blockFilter!=="all"&&String(block)!==String(blockFilter))return;const u=getBlockUnits(block),started=blockHasFieldActivity(block,u),total=u.length,agree=started?u.filter(x=>x.response==="A"||x.response==="C").length:0,done=started?u.filter(x=>x.workStatus==="Completed").length:0,p=started?u.filter(x=>x.response==="P").length:0,d=started?u.filter(x=>x.response==="D").length:0,nr=started?u.filter(x=>x.response==="NR").length:0;rows.push({zone:Number(z),block,total,agree,agreePct:total?agree/total*100:0,done,donePct:total?done/total*100:0,p,pPct:total?p/total*100:0,d,dPct:total?d/total*100:0,nr,nrPct:total?nr/total*100:0})})});return rows
+  const rows=[];Object.keys(ZONE_BLOCKS).forEach(z=>{if(zoneFilter!=="all"&&String(z)!==String(zoneFilter))return;ZONE_BLOCKS[z].forEach(block=>{if(blockFilter!=="all"&&String(block)!==String(blockFilter))return;const u=getBlockUnits(block),started=blockHasFieldActivity(block,u),total=u.length,agree=started?u.filter(x=>x.response==="A"||x.response==="C").length:0,done=started?u.filter(x=>x.workStatus==="Completed").length:0,p=started?u.filter(x=>x.response==="P").length:0,d=started?u.filter(x=>x.response==="D").length:0,nr=started?u.filter(x=>x.response==="NR").length:0,closed=started?u.filter(x=>x.response==="CL").length:0;rows.push({zone:Number(z),block,total,agree,agreePct:total?agree/total*100:0,done,donePct:total?done/total*100:0,p,pPct:total?p/total*100:0,d,dPct:total?d/total*100:0,nr,nrPct:total?nr/total*100:0,closed,closedPct:total?closed/total*100:0})})});return rows
 }
 function reportTotals(rows){
-  const t=rows.reduce((o,r)=>{o.total+=r.total;o.agree+=r.agree;o.done+=r.done;o.p+=r.p;o.d+=r.d;o.nr+=r.nr;return o},{total:0,agree:0,done:0,p:0,d:0,nr:0});
-  return{...t,agreePct:t.total?t.agree/t.total*100:0,donePct:t.total?t.done/t.total*100:0,pPct:t.total?t.p/t.total*100:0,dPct:t.total?t.d/t.total*100:0,nrPct:t.total?t.nr/t.total*100:0}
+  const t=rows.reduce((o,r)=>{o.total+=r.total;o.agree+=r.agree;o.done+=r.done;o.p+=r.p;o.d+=r.d;o.nr+=r.nr;o.closed+=r.closed||0;return o},{total:0,agree:0,done:0,p:0,d:0,nr:0,closed:0});
+  return{...t,agreePct:t.total?t.agree/t.total*100:0,donePct:t.total?t.done/t.total*100:0,pPct:t.total?t.p/t.total*100:0,dPct:t.total?t.d/t.total*100:0,nrPct:t.total?t.nr/t.total*100:0,closedPct:t.total?t.closed/t.total*100:0}
 }
 function pct(v){return`${v.toFixed(1)}%`}
+
+function closedNRSummaryHtml(rows){
+  const selected=rows.filter(r=>r.closed),total=selected.reduce((n,r)=>n+r.closed,0);
+  if(!total)return "";
+  return `<section class="closed-nr-summary"><h3>Closed – No Response · ${total}</h3><p>Final reminder issued; no response. Excluded from NR and Opt-Out counts. Total flats unchanged.</p><table style="width:100%;border-collapse:collapse"><thead><tr><th>Zone</th><th>Block</th><th>Closed – No Response</th></tr></thead><tbody>${selected.map(r=>`<tr><td>${r.zone}</td><td>${r.block}</td><td>${r.closed}</td></tr>`).join("")}</tbody></table></section>`;
+}
+function closedNRPdfPages(rows){
+  const selected=rows.filter(r=>r.closed);if(!selected.length)return [];
+  let page=pdfText(38,35,18,"Closed - No Response",true,[.2,.25,.32]);
+  page+=pdfText(38,70,11,`Total: ${selected.reduce((n,r)=>n+r.closed,0)}`,true,[.2,.25,.32]);
+  page+=pdfText(38,94,9,"Final reminder issued; no response. Excluded from NR and Opt-Out counts.",false,[.3,.35,.4]);
+  selected.forEach((r,i)=>{page+=pdfText(38,135+i*30,11,`Zone ${r.zone} | Blk ${r.block} | Closed: ${r.closed}`,false,[.2,.25,.32])});
+  return [page];
+}
+
 function meetingSheetHtml(rows){
   const t=reportTotals(rows),whole=v=>`${Math.round(v)}%`;
   const line=(r,i)=>`<tr><td>${i+1}</td><td class="sheet-block">${r.block}</td><td>${r.total}</td><td class="sheet-agree">${r.agree}</td><td class="sheet-agree">${whole(r.agreePct)}</td><td class="sheet-done">${r.done}</td><td class="sheet-done">${whole(r.donePct)}</td><td class="sheet-out">${r.d}</td><td class="sheet-out">${whole(r.dPct)}</td><td class="sheet-nr">${r.nr+r.p}</td><td class="sheet-nr">${r.total?whole((r.nr+r.p)/r.total*100):"0%"}</td></tr>`;
-  return `<table class="meeting-sheet-table"><thead><tr><th rowspan="2">S/N</th><th rowspan="2">BLK NO.</th><th rowspan="2">TOTAL UNITS</th><th colspan="2">UNITS OPT-IN<br>(Agree)</th><th colspan="2">UNITS OPT-IN<br>(10mmsq Work Completed at site)</th><th colspan="2">UNITS OPT-OUT<br>(Disagree)</th><th colspan="2">UNITS NO RESPONSE</th></tr><tr><th>Number</th><th>%</th><th>Number</th><th>%</th><th>Number</th><th>%</th><th>Number</th><th>%</th></tr></thead><tbody>${rows.map(line).join("")}<tr class="meeting-sheet-total"><td colspan="2">TOTAL DU</td><td>${t.total}</td><td>${t.agree}</td><td>${t.total?whole(t.agree/t.total*100):"0%"}</td><td>${t.done}</td><td>${t.total?whole(t.done/t.total*100):"0%"}</td><td>${t.d}</td><td>${t.total?whole(t.d/t.total*100):"0%"}</td><td>${t.nr+t.p}</td><td>${t.total?whole((t.nr+t.p)/t.total*100):"0%"}</td></tr></tbody></table>`
+  return `<table class="meeting-sheet-table"><thead><tr><th rowspan="2">S/N</th><th rowspan="2">BLK NO.</th><th rowspan="2">TOTAL UNITS</th><th colspan="2">UNITS OPT-IN<br>(Agree)</th><th colspan="2">UNITS OPT-IN<br>(10mmsq Work Completed at site)</th><th colspan="2">UNITS OPT-OUT<br>(Disagree)</th><th colspan="2">UNITS NO RESPONSE</th></tr><tr><th>Number</th><th>%</th><th>Number</th><th>%</th><th>Number</th><th>%</th><th>Number</th><th>%</th></tr></thead><tbody>${rows.map(line).join("")}<tr class="meeting-sheet-total"><td colspan="2">TOTAL DU</td><td>${t.total}</td><td>${t.agree}</td><td>${t.total?whole(t.agree/t.total*100):"0%"}</td><td>${t.done}</td><td>${t.total?whole(t.done/t.total*100):"0%"}</td><td>${t.d}</td><td>${t.total?whole(t.d/t.total*100):"0%"}</td><td>${t.nr+t.p}</td><td>${t.total?whole((t.nr+t.p)/t.total*100):"0%"}</td></tr></tbody></table>${closedNRSummaryHtml(rows)}`
 }
 function renderReport(){
   const z=document.getElementById("reportZoneFilter").value,b=document.getElementById("reportBlockFilter").value,rows=buildReportRows(z,b),t=reportTotals(rows);
-  document.getElementById("reportSummaryCards").innerHTML=`<div class="report-mini-card"><span>Total Units</span><strong>${t.total}</strong></div><div class="report-mini-card"><span>Opt-In A+C</span><strong>${t.agree}</strong></div><div class="report-mini-card"><span>Completed</span><strong>${t.done}</strong></div><div class="report-mini-card pending-card"><span>Pending P</span><strong>${t.p}</strong></div><div class="report-mini-card"><span>Opt-Out D</span><strong>${t.d}</strong></div><div class="report-mini-card"><span>No Response NR + P</span><strong>${t.nr+t.p}</strong></div>`;
+  document.getElementById("reportSummaryCards").innerHTML=`<div class="report-mini-card"><span>Total Units</span><strong>${t.total}</strong></div><div class="report-mini-card"><span>Opt-In A+C</span><strong>${t.agree}</strong></div><div class="report-mini-card"><span>Completed</span><strong>${t.done}</strong></div><div class="report-mini-card pending-card"><span>Pending P</span><strong>${t.p}</strong></div><div class="report-mini-card"><span>Opt-Out D</span><strong>${t.d}</strong></div><div class="report-mini-card"><span>No Response NR + P</span><strong>${t.nr+t.p}</strong></div>${t.closed?`<div class="report-mini-card closed-nr"><span>Closed – No Response</span><strong>${t.closed}</strong></div>`:""}`;
   document.getElementById("reportBlockChart").innerHTML=rows.length?`<div class="report-cluster-scroll"><div class="report-cluster-grid" style="--chart-total:${rows.length}">${rows.map(r=>{const vals=[["agree",r.agreePct],["done",r.donePct],["p",r.pPct],["d",r.dPct],["nr",r.nrPct]];return`<div class="report-cluster-group"><div class="report-cluster-bars">${vals.map(v=>`<div class="report-cluster-bar-wrap"><b style="bottom:calc(${Math.max(0,Math.min(100,v[1])).toFixed(1)}% + 6px)">${Math.round(v[1])}%</b><i class="report-cluster-bar ${v[0]}" style="height:${Math.max(0,Math.min(100,v[1])).toFixed(1)}%"></i></div>`).join("")}</div><strong>Blk ${r.block}</strong><span>${r.total} units</span></div>`}).join("")}</div></div>`:`<div class="empty-state">No blocks for this filter.</div>`;
   document.getElementById("meetingSheetScope").textContent=`${z==="all"?"All Zones":`Zone ${z}`}${b==="all"?"":` · Blk ${b}`}`;
   document.getElementById("meetingSheetTable").innerHTML=meetingSheetHtml(rows);
   document.getElementById("reportTable").innerHTML=`<table class="weekly-table"><thead><tr><th>S/N</th><th>BLK</th><th>TOTAL</th><th>A+C</th><th>A+C %</th><th>DONE</th><th>DONE %</th><th>P</th><th>P %</th><th>D</th><th>D %</th><th>NR</th><th>NR %</th></tr></thead><tbody>${rows.map((r,i)=>`<tr><td>${i+1}</td><td><strong>${r.block}</strong></td><td>${r.total}</td><td>${r.agree}</td><td>${pct(r.agreePct)}</td><td>${r.done}</td><td>${pct(r.donePct)}</td><td>${r.p}</td><td>${pct(r.pPct)}</td><td>${r.d}</td><td>${pct(r.dPct)}</td><td>${r.nr}</td><td>${pct(r.nrPct)}</td></tr>`).join("")}<tr class="total-row"><td colspan="2">TOTAL DU</td><td>${t.total}</td><td>${t.agree}</td><td>${pct(t.agreePct)}</td><td>${t.done}</td><td>${pct(t.donePct)}</td><td>${t.p}</td><td>${pct(t.pPct)}</td><td>${t.d}</td><td>${pct(t.dPct)}</td><td>${t.nr}</td><td>${pct(t.nrPct)}</td></tr></tbody></table>`;
+  document.getElementById("reportTable").insertAdjacentHTML("beforeend",closedNRSummaryHtml(rows));
   renderResponseSummary();
 }
 document.getElementById("reportZoneFilter").addEventListener("change",()=>{const z=document.getElementById("reportZoneFilter").value;document.getElementById("reportBlockFilter").innerHTML=filterBlockOptions(z,true);renderReport()});
@@ -2365,7 +2386,8 @@ function buildResponseSummaryRows(zoneFilter="all"){
       // Meeting response summary only: a confirmed dated appointment (C)
       // counts with A under Opt-In. Unconfirmed P remains with NR.
       // Unit records and the operational registers keep their actual status.
-      const nrUnits=started?units.filter(u=>!(["A","C","D"].includes(u.response))):[];
+      const nrUnits=started?units.filter(u=>!( ["A","C","D","CL"].includes(u.response))):[];
+      const closedUnits=started?units.filter(u=>u.response==="CL"):[];
       const dUnits=started?units.filter(u=>u.response==="D"):[];
       const optInUnits=started?units.filter(u=>u.response==="A"||u.response==="C"):[];
       const nr=nrUnits.length,d=dUnits.length,optIn=optInUnits.length;
@@ -2376,6 +2398,7 @@ function buildResponseSummaryRows(zoneFilter="all"){
         optIn,optInPct:total?optIn/total*100:0,
         d,dPct:total?d/total*100:0,
         dDetails:responseSummaryUnitList(dUnits),
+        closed:closedUnits.length,closedDetails:responseSummaryUnitList(closedUnits),
         nr,nrDetails:responseSummaryUnitList(nrUnits)
       })
     })
@@ -2384,8 +2407,8 @@ function buildResponseSummaryRows(zoneFilter="all"){
 }
 function responseSummaryTotals(rows){
   const t=rows.reduce((o,r)=>{
-    o.total+=r.total;o.respond+=r.respond;o.optIn+=r.optIn;o.d+=r.d;o.nr+=r.nr;return o
-  },{total:0,respond:0,optIn:0,d:0,nr:0});
+    o.total+=r.total;o.respond+=r.respond;o.optIn+=r.optIn;o.d+=r.d;o.nr+=r.nr;o.closed+=r.closed||0;return o
+  },{total:0,respond:0,optIn:0,d:0,nr:0,closed:0});
   return {
     ...t,
     respondPct:t.total?t.respond/t.total*100:0,
@@ -2433,7 +2456,7 @@ function responseSummaryTableHtml(rows,includeTotal=true){
       <th>NR Unit Details</th>
     </tr></thead>
     <tbody>${body}${totalRow}</tbody>
-  </table>`
+  </table>${closedNRSummaryHtml(rows)}`
 }
 function renderResponseSummary(){
   const select=document.getElementById("responseSummaryZoneFilter");
@@ -2449,13 +2472,13 @@ function exportResponseSummaryCSV(){
   const rows=buildResponseSummaryRows(zone),t=responseSummaryTotals(rows);
   if(!rows.length){toast("No response summary data");return}
   const csv=[
-    ["S/N","BLOCK","ZONE","TOTAL UNIT","RESPOND UNIT","RESPOND %","OPT-IN A+C","OPT-IN %","OPT-OUT","OPT-OUT %","OPT-OUT UNIT DETAILS","NON-RESPOND UNIT","NR UNIT DETAILS"],
+    ["S/N","BLOCK","ZONE","TOTAL UNIT","RESPOND UNIT","RESPOND %","OPT-IN A+C","OPT-IN %","OPT-OUT","OPT-OUT %","OPT-OUT UNIT DETAILS","NON-RESPOND UNIT","NR UNIT DETAILS","CLOSED - NO RESPONSE","CLOSED UNIT DETAILS"],
     ...rows.map((r,i)=>[
       i+1,r.block,`Zone ${r.zone}`,r.total,r.respond,`${Math.round(r.respondPct)}%`,
       r.optIn,`${Math.round(r.optInPct)}%`,r.d,`${Math.round(r.dPct)}%`,r.dDetails,
-      r.nr,r.nrDetails
+      r.nr,r.nrDetails,r.closed||0,r.closedDetails||""
     ]),
-    ["","TOTAL","",t.total,t.respond,`${Math.round(t.respondPct)}%`,t.optIn,`${Math.round(t.optInPct)}%`,t.d,`${Math.round(t.dPct)}%`,"",t.nr,""]
+    ["","TOTAL","",t.total,t.respond,`${Math.round(t.respondPct)}%`,t.optIn,`${Math.round(t.optInPct)}%`,t.d,`${Math.round(t.dPct)}%`,"",t.nr,"",t.closed||0,""]
   ];
   download(`ELU_Response_Summary_${zone==="all"?"All_Zones":"Zone_"+zone}_${isoTodaySG()}.csv`,toCSV(csv));
   toast("Response Summary CSV downloaded")
@@ -2655,6 +2678,13 @@ async function exportManagerPPT(){
         {x:.45,y:Math.min(6.95,totalY+totalH+.25),w:12.3,h:.25,fontFace:"Arial",fontSize:9,bold:true,color:"516D7D",margin:0,fit:"shrink"});
       slide.addText(`${slideIndex+1} / ${zones.length} · ELU Upgrading`,{x:10.35,y:7.12,w:2.52,h:.18,fontFace:"Arial",fontSize:7,color:"758A98",align:"right",margin:0});
     });
+    const closedRows=selected.rows.filter(row=>row.closed);
+    if(closedRows.length){
+      const slide=pptx.addSlide();
+      slide.addText("Closed – No Response",{x:.5,y:.4,w:12.3,h:.5,fontSize:23,bold:true,color:"334155"});
+      slide.addText(`Total: ${closedRows.reduce((n,row)=>n+row.closed,0)} · Excluded from NR and Opt-Out counts`,{x:.5,y:1.1,w:12.3,h:.4,fontSize:15});
+      closedRows.forEach((row,i)=>slide.addText(`Zone ${row.zone} · Blk ${row.block}: ${row.closed}`,{x:.6,y:1.8+i*.5,w:12,h:.4,fontSize:16}));
+    }
     const blob=await pptx.write({outputType:"blob"});
     downloadBlob(`ELU_Progress_Report_${reportSafeFileScope(selected)}_${isoTodaySG()}.pptx`,blob);
     toast("Meeting PPT downloaded");
@@ -2743,7 +2773,7 @@ function unitSummaryPdfPages(){
   const chunks=[];for(let i=0;i<units.length;i+=20)chunks.push(units.slice(i,i+20));
   chunks.forEach((chunk,ci)=>{let p="";p+=pdfText(38,28,18,`Unit Summary${chunks.length>1?` - ${ci+1}/${chunks.length}`:""}`,true,ink);p+=pdfText(38,51,9,"Zone, block and unit work status",false,muted);const xs=[38,83,132,205,305,430,548,658,752],heads=['Zone','Block','Unit','Status','Work','Appt Date','Slot','Team','Source'];p+=pdfRect(34,72,774,28,[0.90,0.95,0.99]);heads.forEach((h,i)=>p+=pdfText(xs[i],83,7,h,true,ink));chunk.forEach((u,i)=>{const top=110+i*23;if(i%2===1)p+=pdfRect(34,top-6,774,20,soft);const a=preferredMasterAppointment(u.key),source=a?String(a.source||'Manual'):'-';const vals=[u.zone,u.block,unitDisplay(u.floor,u.unit),statusLabel(u.response),u.workStatus||'-',u.appointmentDate?safeDate(u.appointmentDate):'-',u.appointmentSlot||'-',u.team||'-',source.includes('Excel')?'Imported':'Manual'];vals.forEach((v,j)=>p+=pdfText(xs[j],top,6.7,String(v),j===2,ink))});pages.push(p)});return pages
 }
-function exportManagerPDFV727(){const r=managerReportData();if(!r.rows.length){toast("No report data for this filter");return}downloadBlob(`ELU_Progress_Report_${reportSafeFileScope(r)}_${isoTodaySG()}.pdf`,buildPdfBlob(managerPdfPagesV727(r)));toast("Progress PDF downloaded")}
+function exportManagerPDFV727(){const r=managerReportData();if(!r.rows.length){toast("No report data for this filter");return}downloadBlob(`ELU_Progress_Report_${reportSafeFileScope(r)}_${isoTodaySG()}.pdf`,buildPdfBlob([...managerPdfPagesV727(r),...closedNRPdfPages(r.rows)]));toast("Progress PDF downloaded")}
 
 function exportBlockBoardPrint(){
   rebuildAllMasters();
@@ -2874,7 +2904,7 @@ function exportBlockBoardPrint(){
   toast("A4 one-page Block Board opened");
 }
 
-function exportBlockChartPDF(){const r=managerReportData();if(!r.rows.length){toast("No block data for this filter");return}downloadBlob(`ELU_Block_Chart_${reportSafeFileScope(r)}_${isoTodaySG()}.pdf`,buildPdfBlob(blockChartPdfPages(r,true)));toast("Block Chart PDF downloaded")}
+function exportBlockChartPDF(){const r=managerReportData();if(!r.rows.length){toast("No block data for this filter");return}downloadBlob(`ELU_Block_Chart_${reportSafeFileScope(r)}_${isoTodaySG()}.pdf`,buildPdfBlob([...blockChartPdfPages(r,true),...closedNRPdfPages(r.rows)]));toast("Block Chart PDF downloaded")}
 function exportUnitSummaryPDF(){const pages=unitSummaryPdfPages();if(!pages.length){toast("No units for this filter");return}const r=managerReportData();downloadBlob(`ELU_Unit_Summary_${reportSafeFileScope(r)}_${isoTodaySG()}.pdf`,buildPdfBlob(pages));toast("Unit Summary PDF downloaded")}
 
 async function exportManagerPPTV727(){return exportManagerPPT()}
@@ -2886,7 +2916,7 @@ document.getElementById("exportUnitSummaryPdfBtn").addEventListener("click",expo
 document.getElementById("exportBlockChartPdfBtn").addEventListener("click",exportBlockChartPDF);
 
 function csvCell(v){return`"${String(v??"").replace(/"/g,'""')}"`}function toCSV(rows){return rows.map(r=>r.map(csvCell).join(",")).join("\n")}function download(name,content,type="text/csv;charset=utf-8"){const blob=new Blob([content],{type}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),500)}
-document.getElementById("exportProgressBtn").addEventListener("click",()=>{const z=document.getElementById("reportZoneFilter").value,b=document.getElementById("reportBlockFilter").value,r=buildReportRows(z,b),t=reportTotals(r);download(`ELU_Weekly_Progress_${z==="all"?"All_Zones":"Zone_"+z}.csv`,toCSV([["S/N","BLK NO.","TOTAL UNITS","OPT-IN A+C","OPT-IN %","WORK COMPLETED","COMPLETED %","PENDING P","P %","OPT-OUT D","D %","NO RESPONSE NR + P","NR %"],...r.map((x,i)=>[i+1,x.block,x.total,x.agree,pct(x.agreePct),x.done,pct(x.donePct),x.p,pct(x.pPct),x.d,pct(x.dPct),x.nr+x.p,pct(x.total?(x.nr+x.p)/x.total*100:0)]),["","TOTAL DU",t.total,t.agree,pct(t.agreePct),t.done,pct(t.donePct),t.p,pct(t.pPct),t.d,pct(t.dPct),t.nr+t.p,pct(t.total?(t.nr+t.p)/t.total*100:0)] ]))});
+document.getElementById("exportProgressBtn").addEventListener("click",()=>{const z=document.getElementById("reportZoneFilter").value,b=document.getElementById("reportBlockFilter").value,r=buildReportRows(z,b),t=reportTotals(r);download(`ELU_Weekly_Progress_${z==="all"?"All_Zones":"Zone_"+z}.csv`,toCSV([["S/N","BLK NO.","TOTAL UNITS","OPT-IN A+C","OPT-IN %","WORK COMPLETED","COMPLETED %","PENDING P","P %","OPT-OUT D","D %","NO RESPONSE NR + P","NR %","CLOSED - NO RESPONSE"],...r.map((x,i)=>[i+1,x.block,x.total,x.agree,pct(x.agreePct),x.done,pct(x.donePct),x.p,pct(x.pPct),x.d,pct(x.dPct),x.nr+x.p,pct(x.total?(x.nr+x.p)/x.total*100:0),x.closed||0]),["","TOTAL DU",t.total,t.agree,pct(t.agreePct),t.done,pct(t.donePct),t.p,pct(t.pPct),t.d,pct(t.dPct),t.nr+t.p,pct(t.total?(t.nr+t.p)/t.total*100:0),t.closed||0] ]))});
 document.getElementById("exportUnitsBtn").addEventListener("click",()=>{const r=managerReportData(),rows=unitSummaryRowsForReport();download(`ELU_Unit_Summary_${reportSafeFileScope(r)}_${isoTodaySG()}.csv`,toCSV([["Zone","Block No","Unit No","Status","Work Status","Appointment Date","Appointment Slot","Team"],...rows.map(u=>[u.zone,u.block,unitDisplay(u.floor,u.unit),u.response||"",u.workStatus||"",u.appointmentDate||"",u.appointmentSlot||"",u.team||""])]));});
 document.getElementById("exportBackupBtn").addEventListener("click",()=>{if(!confirm("Backup contains resident and appointment data. Keep it private. Continue?"))return;download(`ELU_Backup_${isoTodaySG()}.json`,JSON.stringify({surveys:state.surveys,appointments:state.appointments,complaints:state.complaints,nrEvidence:state.nrEvidence||{},statusOverrides:state.statusOverrides||{},statusAudit:state.statusAudit||[],zone1CorrectionsApplied:state.zone1CorrectionsApplied||[],zone6ImportData:state.zone6ImportData||null,statusDecisionSchema:2},null,2),"application/json")});
 

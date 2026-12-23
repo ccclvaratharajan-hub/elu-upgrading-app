@@ -8,7 +8,7 @@
   const today = () => new Intl.DateTimeFormat('en-GB', {timeZone:'Asia/Singapore',day:'2-digit',month:'2-digit',year:'numeric'}).format(new Date());
   const rows = block => getBlockUnits(Number(block)).slice().sort((a,b)=>Number(a.floor)-Number(b.floor)||Number(a.unit)-Number(b.unit)).map(u => {
     const status = currentUnitAppointmentState(u.key).status;
-    const optout = status === 'D', noResponse = status === 'NR', pending = status === 'P', notApplicable = optout || noResponse || pending;
+    const optout = status === 'D', noResponse = status === 'NR', pending = status === 'P', notApplicable = optout || noResponse || pending || status === 'CL';
     return {key:u.key, unit:unitDisplay(u.floor,u.unit), phase:'', optout, noResponse, pending, notApplicable,
       values:notApplicable ? ['N.A.','N.A.','N.A.','N.A.','N.A.'] : (edits.get(u.key)||['20','20','OK','N.A.','Pass']).slice()};
   });

@@ -20,7 +20,7 @@
   }
   function label(u){
     if(u.workStatus==="Completed")return "Rewiring Completed";
-    return {C:"Appointment Confirmed",A:"Opt-In",D:"Opt-Out",P:"Pending Confirmation",NR:"No Response"}[u.response]||String(u.response||"");
+    return {C:"Appointment Confirmed",A:"Opt-In",D:"Opt-Out",P:"Pending Confirmation",NR:"No Response",CL:"Closed – No Response"}[u.response]||String(u.response||"");
   }
   function kind(u){return u.workStatus==="Completed"?"completed":u.response==="C"?"confirmed":u.response==="D"?"optout":u.response==="NR"?"nr":"plain"}
   function details(u,index){return {sn:index+1,block:`Blk ${u.block}`,floor:String(u.floor).padStart(2,"0"),unit:String(u.unit).padStart(2,"0"),optin:["A","C"].includes(u.response)?1:"",optout:u.response==="D"?1:"",contact:contactText(u.contact),owner:u.ownerName||"",time:dateTime(u)||u.remarks||"",status:label(u),kind:kind(u)}}

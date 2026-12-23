@@ -32,13 +32,14 @@
   }
   const label=u=>`#${String(u.floor).padStart(2,"0")}-${u.unit}`;
   const sorted=units=>[...units].sort((a,b)=>b.floor-a.floor||a.unit-b.unit);
-  const response=u=>u.response==="D"?"D":u.response==="A"||u.response==="C"?"A":"NR";
+  const response=u=>u.response==="CL"?"CL":u.response==="D"?"D":u.response==="A"||u.response==="C"?"A":"NR";
   const area=block=>(BLOCK_MAP_LOCATION[block]?.[2]||"Pasir Ris").replace("Drive ","Dr ").replace("Street ","St ");
   function data(zone){return (ZONE_BLOCKS[zone]||[]).map(block=>{
     const units=getBlockUnits(block),started=responseSummaryStarted(block,units),active=started?units:[];
     return {block,units,started,total:active.length,
       agreed:sorted(active.filter(u=>response(u)==="A")),
       out:sorted(active.filter(u=>response(u)==="D")),
+      closed:sorted(active.filter(u=>response(u)==="CL")),
       nr:sorted(active.filter(u=>response(u)==="NR"))}
   })}
   const sums=blocks=>({total:blocks.reduce((n,b)=>n+b.total,0),agreed:blocks.reduce((n,b)=>n+b.agreed.length,0),out:blocks.reduce((n,b)=>n+b.out.length,0),nr:blocks.reduce((n,b)=>n+b.nr.length,0)});
@@ -72,7 +73,7 @@
     const banner=document.getElementById("siteZoneBanner");
     if(banner)banner.textContent=blocks.length?`ZONE ${zone}  ·  BLK ${blocks[0].block} TO ${blocks.at(-1).block}  ·  These three Excel files use this Zone's current app data.`:"Select the Zone for these Excel files.";
     for(const id of ["exactBlockExcelBtn","exactResponseExcelBtn","exactTrackingExcelBtn","exactBlockPdfBtn","exactResponsePdfBtn","exactTrackingPdfBtn"])document.getElementById(id).disabled=!blocks.length;
-    preview.innerHTML=blocks.length?(activeSheet==="block"?previewBlock(blocks):activeSheet==="response"?previewResponse(blocks,zone):previewTracking(blocks,zone)):'<p class="site-empty">Select a zone to view its three report sheets.</p>';
+    preview.innerHTML=blocks.length?((activeSheet==="block"?previewBlock(blocks):activeSheet==="response"?previewResponse(blocks,zone):previewTracking(blocks,zone))+closedNRSummaryHtml(blocks.map(b=>({zone,block:b.block,closed:b.closed.length})))):'<p class="site-empty">Select a zone to view its three report sheets.</p>';
     document.querySelectorAll("[data-site-sheet]").forEach(button=>{const selected=button.dataset.siteSheet===activeSheet;button.classList.toggle("active",selected);button.setAttribute("aria-selected",String(selected))});
   }
   zoneSelect.addEventListener("change",renderPreview);
@@ -171,6 +172,11 @@
     // Establish total-row references before the linked Summary sheet is built.
     blocks.forEach(b=>{const floors=new Set(b.units.map(u=>u.floor)).size,start=10+floors;b.sheetTotals={total:start,agreed:start+1,out:start+2,nr:start+3,locked:start+4}});
     const sheets=kind==="block"?blockWorkbook(zone,blocks):kind==="response"?responseWorkbook(zone,blocks):trackingWorkbook(zone,blocks);
+    const closed=blocks.flatMap(b=>b.closed.map(u=>({block:b.block,u})));
+    if(closed.length){
+      const rows=[row(1,[c("A1","Closed – No Response"),c("B1",closed.length)]),row(2,[c("A2","Block"),c("B2","Unit"),c("C2","Status")]),...closed.map(({block,u},i)=>row(i+3,[c(`A${i+3}`,block),c(`B${i+3}`,label(u)),c(`C${i+3}`,"Closed – No Response")]))];
+      sheets.push({name:"Closed - No Response",content:sheet(rows,[16,22,35])});
+    }
     const blob=await xlsx(sheets,styles[kind]);
     const names={block:"Block_Chart",response:"NR_OptOut_Details",tracking:"NR_Tracking"};
     downloadBlob(`ELU_Zone_${zone}_${names[kind]}_${isoTodaySG()}.xlsx`,blob)
@@ -193,7 +199,7 @@
         const xs=Math.min(66,740/Math.max(1,numbers.length)),x0=62;p+=pdfRect(28,94,786,24,pdfPale);p+=pdfText(33,101,8,"LEVEL",true,pdfInk);
         numbers.forEach((n,j)=>p+=pdfText(x0+j*xs,101,8,`#${n}`,true,pdfInk));
         floors.slice(start,start+perPage).forEach((f,i)=>{const y=119+i*22;p+=pdfRect(28,y,786,22,i%2?[.96,.98,.99]:[1,1,1],[.8,.87,.91]);p+=pdfText(34,y+6,8,f,true,pdfInk);
-          numbers.forEach((n,j)=>{const u=lookup.get(`${f}-${n}`),s=u&&b.started?response(u):"";if(s){p+=pdfRect(x0+j*xs-3,y+2,Math.max(18,xs-7),18,s==="A"?pdfGreen:s==="D"?pdfYellow:pdfRed);p+=pdfText(x0+j*xs,y+6,8,s,true,pdfInk)}})
+          numbers.forEach((n,j)=>{const u=lookup.get(`${f}-${n}`),s=u&&b.started?response(u):"";if(s){p+=pdfRect(x0+j*xs-3,y+2,Math.max(18,xs-7),18,s==="A"?pdfGreen:s==="D"?pdfYellow:s==="CL"?[.88,.91,.94]:pdfRed);p+=pdfText(x0+j*xs,y+6,8,s,true,pdfInk)}})
         });pages.push(p)}
     });return pages
   }
@@ -223,7 +229,7 @@
   function exportPdf(kind){const zone=Number(zoneSelect.value),blocks=data(zone);if(!blocks.length){toast("Select a Zone for the PDF report");return}
     const pages=kind==="block"?pdfBlockPages(zone,blocks):kind==="response"?pdfResponsePages(zone,blocks):pdfTrackingPages(zone,blocks);
     const names={block:"Block_Chart",response:"NR_OptOut_Details",tracking:"NR_Tracking"};
-    downloadBlob(`ELU_Zone_${zone}_${names[kind]}_${isoTodaySG()}.pdf`,buildPdfBlob(pages));toast(`${kind} PDF downloaded`)
+    downloadBlob(`ELU_Zone_${zone}_${names[kind]}_${isoTodaySG()}.pdf`,buildPdfBlob([...pages,...closedNRPdfPages(blocks.map(b=>({zone,block:b.block,closed:b.closed.length})))]));toast(`${kind} PDF downloaded`)
   }
   [["exactBlockPdfBtn","block"],["exactResponsePdfBtn","response"],["exactTrackingPdfBtn","tracking"]].forEach(([id,kind])=>document.getElementById(id).addEventListener("click",()=>{try{rebuildAllMasters();exportPdf(kind)}catch(error){console.error(error);toast("PDF report could not be created")}}));
   [["exactBlockExcelBtn","block"],["exactResponseExcelBtn","response"],["exactTrackingExcelBtn","tracking"]].forEach(([id,kind])=>{
