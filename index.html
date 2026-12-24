@@ -15,6 +15,7 @@
   <link rel="stylesheet" href="desktop-home-v177.css?v=177" media="screen">
   <style media="print">#appStartButton,#appStartMenu,#headerToolsMenu,#dashboardUserName,.dashboard-company-logo{display:none!important}</style>
   <link rel="stylesheet" href="closed-no-response.css?v=236">
+  <link rel="stylesheet" href="report-chart-v237.css?v=237">
 </head>
 <body class="secure-locked">
   <svg class="svg-sprite" aria-hidden="true">
@@ -854,14 +855,7 @@
           <div class="manager-export-note"><strong>Progress Report</strong><span>Progress PDF includes the block chart on its first page, weekly table and Response Summary Sheet.</span></div>
           <div id="reportSummaryCards" class="report-summary-cards"></div>
           <div class="report-chart-panel" id="reportChartPanel">
-            <div class="report-chart-head"><div><span class="section-label">BLOCK VIEW</span><h3>Block Status % Comparison</h3><p>Side-by-side percentage columns for Opt-In, Completed, Pending Confirmation, Opt-Out and NR.</p></div></div>
-            <div class="report-chart-legend">
-              <span><i class="legend-agree"></i>Opt-In A+C</span>
-              <span><i class="legend-done"></i>Completed</span>
-              <span><i class="legend-p"></i>Pending P</span>
-              <span><i class="legend-d"></i>Opt-Out D</span>
-              <span><i class="legend-nr"></i>NR</span>
-            </div>
+            <div class="report-chart-head"><div><h3>Block comparison · Silver Architecture</h3><p>Opt-In, Opt-Out and NR · Pending included in NR · V237</p></div><div class="silver-chart-actions"><button type="button" class="ghost-btn" id="silverChartPptBtn">Chart PPT</button><button type="button" class="ghost-btn" id="silverChartPdfBtn">Print / PDF</button></div></div>
             <div id="reportBlockChart" class="report-block-chart"></div>
           </div>
           <div class="meeting-sheet-panel" id="meetingSheetPanel">
@@ -1043,7 +1037,8 @@
   <script src="jszip.min.js"></script>
   <script src="pdf-lib.min.js"></script>
   <script src="pptxgen.min.js"></script>
-  <script src="app.js?v=8.44.236"></script>
+  <script src="report-chart-v237.js?v=237"></script>
+  <script src="app.js?v=8.44.237"></script>
   <script src="closed-no-response.js?v=235"></script>
   <script src="photo-report-import.js?v=200"></script>
   <script src="desktop-nav.js?v=8.44.168"></script>
