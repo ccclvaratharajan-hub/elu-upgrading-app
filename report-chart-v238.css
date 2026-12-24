@@ -1,0 +1,35 @@
+/* Only the block comparison chart is restyled. Other app views keep their theme. */
+#reports #reportChartPanel{padding:0;border:1px solid #c9d1d7;border-radius:12px;background:#eef0f2;overflow:hidden;box-shadow:0 7px 24px #20374714}
+#reports #reportChartPanel>.report-chart-head{padding:10px 16px;margin:0;justify-content:space-between;background:#f1f3f5;gap:12px}
+#reports #reportChartPanel>.report-chart-head h3{font-size:13px;color:#17394f;margin:0}
+#reports #reportChartPanel>.report-chart-head p{font-size:11px;margin:2px 0 0;color:#405968}
+#reports .silver-chart-actions{display:flex;flex-wrap:wrap;gap:7px;align-items:center}
+#reports .silver-chart-actions button{font-size:11px;padding:8px 13px;min-height:32px}
+#reports #reportBlockChart.silver-chart-pages{display:block;width:100%;padding:0;background:transparent}
+#reports #reportBlockChart .silver-chart-page{width:100%;overflow-x:auto;background:#eef0f2;break-inside:avoid;page-break-inside:avoid}
+#reports #reportBlockChart .silver-chart-page+.silver-chart-page{border-top:8px solid #d9dfe3}
+#reports #reportBlockChart svg{display:block;width:100%;height:auto;min-width:760px}
+#reports[data-report-view="chart"] #reportSummaryCards{display:none}
+@media(max-width:720px){#reports #reportChartPanel>.report-chart-head{align-items:flex-start;flex-direction:column}#reports .silver-chart-actions{width:100%}#reports .silver-chart-actions button{flex:1}}
+@media print{#reportChartPanel>.report-chart-head{display:none!important}#reportBlockChart svg{min-width:0!important;width:100%!important}#reportBlockChart .silver-chart-page{overflow:visible!important;break-after:page;page-break-after:always}#reportBlockChart .silver-chart-page:last-child{break-after:auto;page-break-after:auto}#reportBlockChart .silver-chart-page+.silver-chart-page{border:0!important}}
+/* V238: reset the inherited 330px max-height which cut V237 below its headings. */
+#reports #reportBlockChart.silver-chart-pages{height:auto;min-height:0;max-height:none;overflow:visible}
+#reports #reportBlockChart .silver-chart-page{display:flex;justify-content:center;overflow:auto;background:#e6f8fc}
+#reports #reportBlockChart .silver-chart-page svg{min-width:0;width:min(100%,calc(177.778dvh - 391.112px));height:auto;max-height:none;flex:0 0 auto}
+#reports #reportChartPanel{background:#e6f8fc;border-color:#9dd8e5;box-shadow:0 8px 25px #10617b1c}
+#reports #reportChartPanel>.report-chart-head{background:#e8faff}
+#reports #reportChartPanel .silver-chart-actions button{background:#fff;border-color:#8ccddd;color:#145474}
+.elu-chart-viewer{box-sizing:border-box;position:fixed;inset:0;margin:0;border:0;border-radius:0;padding:0;width:100vw;max-width:none;height:100dvh;max-height:none;background:#dff5fb;color:#16394f;overflow:hidden}
+.elu-chart-viewer::backdrop{background:#13394fde}
+.elu-chart-viewer[open]{display:flex;flex-direction:column}
+.elu-chart-viewer-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex:0 0 auto;padding:10px 16px;background:#f0fcff;border-bottom:1px solid #9ccfdc;font-family:Arial,sans-serif}
+.elu-chart-viewer-head>div{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.elu-chart-viewer-head button{border:1px solid #9bcbd9;border-radius:8px;padding:8px 12px;background:#fff;color:#16445d;font-weight:700;cursor:pointer}
+.elu-chart-viewer-head button:disabled{opacity:.35;cursor:default}
+.elu-chart-viewer-head span{font-size:12px;min-width:42px;text-align:center}
+.elu-chart-viewer-stage{flex:1 1 auto;min-height:0;overflow:auto;display:flex;align-items:center;justify-content:center;padding:8px;box-sizing:border-box}
+.elu-chart-viewer-stage svg{display:block;flex:0 0 auto;width:100%;height:100%;min-width:0;max-width:100%;max-height:100%;object-fit:contain}
+.elu-chart-viewer-stage.zoomed{display:block}
+.elu-chart-viewer-stage.zoomed svg{width:max(100%,1280px);height:auto;max-width:none;max-height:none}
+@media(max-width:720px){#reports #reportBlockChart .silver-chart-page svg{width:100%}.elu-chart-viewer-head{align-items:flex-start;flex-direction:column;padding:8px}.elu-chart-viewer-head>div{width:100%;gap:5px}.elu-chart-viewer-head button{padding:7px 9px;font-size:11px}.elu-chart-viewer-head strong{font-size:13px}.elu-chart-viewer-stage{padding:0}}
+@media print{#reports #reportBlockChart.silver-chart-pages{height:auto!important;max-height:none!important;overflow:visible!important}#reports #reportBlockChart .silver-chart-page svg{width:100%!important;max-height:none!important}}

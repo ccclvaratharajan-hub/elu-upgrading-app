@@ -2915,6 +2915,7 @@ document.getElementById("exportManagerPptBtn").addEventListener("click",exportMa
 document.getElementById("meetingSheetPptBtn").addEventListener("click",()=>exportManagerPPT({includeCharts:false}));
 document.getElementById("exportUnitSummaryPdfBtn").addEventListener("click",exportUnitSummaryPDF);
 document.getElementById("exportBlockChartPdfBtn").addEventListener("click",exportBlockChartPDF);
+document.getElementById("silverChartFullBtn").addEventListener("click",()=>window.ELUSilverReport.openViewer());
 document.getElementById("silverChartPptBtn").addEventListener("click",()=>window.ELUSilverReport.exportPPT());
 document.getElementById("silverChartPdfBtn").addEventListener("click",()=>window.ELUSilverReport.exportPDF());
 
